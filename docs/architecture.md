@@ -23,8 +23,8 @@ tools.melo.ink           ← sites/tools
 
 `sites/kids/santa/` runs over HTTPS or localhost. There is no phone connection,
 model API key, inference server or per-turn API charge. Serve `sites/kids` as
-the web root to test it. The core page, Fredoka font, artwork and story mode
-are self-contained. The model has two local paths:
+the web root to test it. The page, Fredoka font, artwork and prepared lines
+are self-contained. There are two ways to run the conversation model locally.
 
 - If the browser reports its built-in Prompt API model is ready, the page uses
   it. A first download requires a user action under **Grown-ups**. Availability
@@ -44,13 +44,32 @@ screen generated replies. A failed, slow or rejected turn uses a prepared
 response. Filters cannot guarantee appropriate output. Adult supervision is
 important.
 
-Browser speech recognition starts after a microphone prompt. The browser or
-OS may send audio or speech synthesis text to its own service. Melo does not
-save audio. Use typing and mute for text-only play. Microphone and voice
-availability vary, especially on mobile. Test with actual device voices and
-permissions before public release.
+**Voice input.** The initial name can be typed or spoken. Calls are voice
+only. Each turn starts listening after playback ends. Web Speech uses the
+browser's end-of-speech signal or a pause in interim results. On browsers
+without a working recognizer, a worker loads quantized
+[Whisper Tiny English](https://huggingface.co/onnx-community/whisper-tiny.en)
+and Transformers.js (about 65 MB combined). An AudioWorklet collects one
+utterance, allowing about 1.15 seconds of quiet. The mic track stops before
+local transcription. Denied permission stops input. Mute, settings and
+hidden tabs pause the call. Two silent turns end it.
 
-Run `node --test scripts/santa.test.mjs` for conversation and model checks.
+**Santa's voice.** The default player uses a local MP3 and cue sheet for
+prepared phrases. It synthesizes names and new lines on the device with
+[Kitten TTS 2 Nano](https://huggingface.co/KittenML/kitten-tts-2-nano)
+and ONNX Runtime Web (about 32 MB on first use). See
+[`voice/NOTICE.txt`](../sites/kids/santa/voice/NOTICE.txt) for the blend.
+Unfamiliar names or slow setup can use “my little friend” for the greeting.
+Browser speech synthesis covers new replies when the custom voice is
+unavailable. A grown-up can also select a device voice.
+
+Speech model files come from Hugging Face and jsDelivr. Melo does not save
+mic audio or personalized speech. Browser speech services may send audio or
+text to their provider. Try **Grown-ups** → **Play voice sample**, grant
+and deny microphone access, and check automatic turn-taking and hang-up
+on actual phones before release.
+
+Run `node --test scripts/santa.test.mjs` for conversation, model and voice checks.
 
 ### Hindi learning app
 

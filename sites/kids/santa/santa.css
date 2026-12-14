@@ -264,40 +264,44 @@ body:has(#welcome[hidden]) .card { padding-block: 37px 35px; }
   background: var(--pine);
   color: #fff;
 }
-.ring, button.listening { animation: pulse 1.45s ease-out infinite; }
+.ring, #say-name.listening { animation: pulse 1.45s ease-out infinite; }
 @keyframes pulse {
   from { outline: 1px solid #28a68588; }
   to { outline: 18px solid #28a68500; }
 }
 .hangup svg { transform: rotate(135deg); }
 #calling p, #goodbye p { margin: 14px 0; font-size: 23px; }
-#status { margin: 6px 0 14px; color: var(--pine); font-size: 18px; }
+#mic-info { margin: 20px 4px -3px; font-size: 15px; color: #4a5462; }
+#status { margin: 0 0 17px; color: var(--pine); font-size: 21px; font-weight: 600; }
 .words {
-  padding: 15px 18px;
+  padding: 18px;
   background: white;
   border: 2px solid #f0d5ad;
   border-radius: 23px;
   font-size: 22px;
   overflow-wrap: anywhere;
-  text-align: left;
+  text-wrap: balance;
 }
-.words button { height: 44px; width: 44px; margin: -7px; font-size: 18px; vertical-align: middle; }
-#reply { display: inline; }
-#heard { margin: 10px 0 0; font-size: 17px; color: var(--pine); overflow-wrap: anywhere; }
-#choices { display: flex; gap: 8px; margin: 13px 0 0; flex-wrap: wrap; justify-content: center; }
-#choices button {
-  background: #fff1c5;
-  color: #80420c;
-  border: 1.5px solid #e4b874;
-  padding: 0 14px;
-  border-radius: 30px;
-  min-height: 44px;
+.voice-meter {
+  height: 84px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  color: #bd7213;
 }
-#talk { margin: 17px 0; min-height: 58px; font-size: 23px; }
-#message-form { font-size: 19px; height: 54px; padding: 0 4px 0 16px; }
-#message-form button { width: 44px; min-width: 44px; height: 44px; border-radius: 15px; background: var(--ink); }
-#message-form svg { color: white; }
-#live .hangup { margin: 12px auto -8px; color: var(--red); font-size: 20px; text-decoration: none; }
+.voice-meter svg { width: 36px; height: 36px; margin: 0 9px; }
+.voice-meter i { width: 5px; height: 8px; border-radius: 4px; background: currentColor; }
+#live[data-phase="listening"] .voice-meter { color: #09805d; }
+#live[data-phase="speaking"] .voice-meter { color: var(--red); }
+#live:is([data-phase="listening"], [data-phase="speaking"]) i {
+  animation: wave .84s ease-in-out infinite alternate;
+}
+.voice-meter i:nth-child(2n) { animation-delay: -.35s !important; }
+.voice-meter i:nth-child(3n) { animation-delay: -.64s !important; }
+.voice-meter i:nth-child(4n) { animation-delay: -.95s !important; }
+@keyframes wave { to { transform: scaleY(4.4); } }
+#live .hangup { font-size: 23px; min-height: 58px; }
 .big-star { width: 54px; height: 64px; margin: 12px 0 18px; }
 #another { margin-top: 18px; }
 dialog {
@@ -314,9 +318,6 @@ dialog h3 { margin-top: 22px; color: var(--pine); }
 dialog p { margin: 10px 0; font-weight: 430; }
 dialog .speak, dialog .primary { min-height: 50px; font-size: 19px; margin: 8px 0; }
 dialog .text-button { display: flex; padding: 0; }
-.hands-free { display: flex; align-items: center; gap: 14px; padding-block: 10px; }
-.hands-free input { flex: 0 0 24px; height: 24px; accent-color: var(--pine); }
-.hands-free input:focus-visible { outline: 3px solid #237adc; outline-offset: 3px; }
 #decline { margin: 8px auto 0; }
 .close { position: absolute; right: 16px; top: 22px; width: 44px; height: 44px; background: #f4e4c9; border-radius: 50%; font-size: 20px; }
 progress, select { width: 100%; accent-color: var(--pine); }
@@ -366,9 +367,9 @@ select { padding: 10px 6px; border: 1px solid #957c64; background: white; border
   #mode { margin-bottom: 0; }
   #name-form label { font-size: 23px; }
   #keys { gap: 10px; }
+  .voice-meter { height: 66px; }
   .field { font-size: 19px; padding: 0 15px; }
   .words { font-size: 19px; padding: 12px; }
-  #talk { min-height: 52px; font-size: 21px; }
 }
 @media (max-width: 365px) {
   .glass { font-size: 14px; padding: 0 10px; }

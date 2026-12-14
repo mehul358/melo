@@ -1,10 +1,11 @@
+import { prepare, speakSanta } from "./voice/santa-voice.js";
+import { startAudio } from "./voice/audio-context.js";
+
 const synth = window.speechSynthesis;
-const Recognizer = window.SpeechRecognition || window.webkitSpeechRecognition;
 let context;
+const chimes = new Set();
 let speaking;
-let recognition;
 let speechTimer;
-let listenTimer;
 let voiceName;
 let enabled = true;
 
@@ -21,8 +22,8 @@ function bestVoice() {
   const selected = list.find(voice => voice.name === voiceName);
   if (selected) return selected;
   const score = voice => {
-    let points = voice.localService ? 4 : 0;
-    if (/\b(daniel|arthur|alex|tom|aaron|fred|bruce|george|david|ryan|oliver|guy|james|male)\b/i.test(voice.name)) points += 3;
+    let points = voice.localService ? 2 : 0;
+    if (/\b(daniel|arthur|alex|tom|aaron|bruce|george|david|ryan|oliver|guy|james|lee|rishi|nathan|evan|male)\b/i.test(voice.name)) points += 7;
     if (/natural|premium|enhanced/i.test(voice.name)) points += 2;
     return points;
   };
@@ -38,92 +39,72 @@ export function mute(off) {
 }
 
 export function stopChimes() {
-  context?.close().catch(() => {});
-  context = null;
+  // Keep the context unlocked for automatic turns on mobile.
+  for (const tone of chimes) tone.stop();
+  chimes.clear();
 }
 
 export function hush() {
   clearTimeout(speechTimer);
   if (speaking) {
+    speaking.abort();
     speaking = null;
-    synth.cancel();
   }
 }
 
-export function speak(text, done = () => {}) {
+function speaker() {
+  context ??= new (window.AudioContext || window.webkitAudioContext)();
+  return context;
+}
+
+export function prepareVoice() {
+  if (!voiceName && enabled) {
+    try { prepare(speaker()); }
+    catch { /* Device speech is still available. */ }
+  }
+}
+
+export async function speak(text, done = () => {}) {
   hush();
   if (!enabled) return done();
-  if (!synth || !window.SpeechSynthesisUtterance) return done("unavailable");
-  const speech = new SpeechSynthesisUtterance(text);
+  const controller = new AbortController();
+  speaking = controller;
+  const finish = error => {
+    if (controller.signal.aborted) return;
+    hush();
+    done(error);
+  };
+  speechTimer = setTimeout(() => finish("timeout"), 30000);
+  if (!voiceName) {
+    try {
+      const device = speaker();
+      await startAudio(device);
+      if (!controller.signal.aborted && await speakSanta(device, text, controller.signal)) {
+        finish();
+        return;
+      }
+    } catch { /* Use the installed speech service below. */ }
+  }
+  if (controller.signal.aborted) return;
+  if (!synth || !window.SpeechSynthesisUtterance) return finish("unavailable");
+  const speech = new SpeechSynthesisUtterance(text.replace(/ho,? ho,? ho!/gi, "Ho! Ho! Ho!"));
   const voice = bestVoice();
   if (voice) speech.voice = voice;
   speech.lang = voice?.lang || "en-US";
-  speech.pitch = 0.79;
-  speech.rate = 0.89;
-  const finish = event => {
-    if (speaking !== speech) return;
-    clearTimeout(speechTimer);
-    speaking = null;
-    done(event?.error);
-  };
-  speaking = speech;
-  speech.onend = speech.onerror = finish;
-  speechTimer = setTimeout(() => {
-    finish({ error: "timeout" });
-    synth.cancel();
-  }, 24000);
-  try {
-    synth.speak(speech);
-  } catch {
-    finish({ error: "unavailable" });
-  }
-}
-
-export function stopListening() {
-  clearTimeout(listenTimer);
-  const active = recognition;
-  recognition = null;
-  active?.abort();
-}
-
-export function listen(complete) {
-  hush();
-  stopListening();
-  const retry = "I didn’t hear that. Try again or type instead.";
-  const unavailable = "Voice input isn’t available here. Please type instead.";
-  if (!Recognizer) return complete("", unavailable);
-  try {
-    const mic = new Recognizer();
-    recognition = mic;
-    mic.lang = "en-US";
-    mic.continuous = false;
-    mic.interimResults = false;
-    const finish = (text = "", error = "") => {
-      if (recognition !== mic) return;
-      stopListening();
-      complete(text, error);
-    };
-    mic.onresult = event => finish(event.results[0][0].transcript.trim());
-    mic.onerror = event => {
-      const denied = ["not-allowed", "service-not-allowed"].includes(event.error);
-      finish("", denied ? "Microphone access is off. You can type instead." :
-        event.error === "no-speech" ? retry : unavailable);
-    };
-    mic.onend = () => finish("", retry);
-    listenTimer = setTimeout(() => finish("", retry), 13000);
-    mic.start();
-  } catch {
-    stopListening();
-    complete("", unavailable);
-  }
+  speech.pitch = 0.74;
+  speech.rate = 0.86;
+  controller.signal.addEventListener("abort", () => synth.cancel(), { once: true });
+  speech.onend = () => finish();
+  speech.onerror = event => finish(event.error || "unavailable");
+  try { synth.speak(speech); }
+  catch { finish("unavailable"); }
 }
 
 // Gentle bells made from a fundamental and two slightly detuned overtones.
 export function chime(notes, beat = 0.17) {
   if (!enabled) return;
   try {
-    context ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (context.state === "suspended") context.resume().catch(() => {});
+    startAudio(speaker()).catch(stopChimes);
     notes.forEach((note, i) => {
       if (note === null) return;
       const start = context.currentTime + i * beat;
@@ -135,6 +116,8 @@ export function chime(notes, beat = 0.17) {
         amp.gain.linearRampToValueAtTime(volume, start + 0.013);
         amp.gain.exponentialRampToValueAtTime(0.0001, start + 0.8);
         tone.connect(amp).connect(context.destination);
+        chimes.add(tone);
+        tone.onended = () => chimes.delete(tone);
         tone.start(start);
         tone.stop(start + 0.82);
       }

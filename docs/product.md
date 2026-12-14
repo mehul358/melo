@@ -21,13 +21,16 @@ children, with areas for travel, software, and utility projects.
 At `kids.melo.ink/santa/`, children ages 3–6 can make a pretend call with a
 grown-up. Type or speak a nickname, play the musical keys, then tap **Call
 Santa**. Any sequence works, including no digits at all. No telephone number
-is dialed. Children can tap to talk, type or choose a suggested response.
-Grown-ups can opt into hands-free replies at the microphone prompt.
+is dialed. Allow the browser to use the microphone when prompted. During
+the call, children reply by voice only. Santa listens after each question
+and answers when the child finishes speaking. Mute pauses the call.
+Say “Goodbye, Santa” or use **End call** to hang up.
 
-Use **Grown-ups** to choose Santa’s voice, clear the remembered name, or turn
-on an on-device language model. Story mode uses prepared lines without a
-model download. AI can make mistakes, so play together and avoid sharing
-private information.
+Use **Grown-ups** to sample the North Pole Santa voice, switch to a device
+voice, clear the remembered name, or turn on an on-device language model.
+Story mode uses prepared lines. Both modes may download speech models on
+first use. AI can make mistakes, so play together and avoid sharing private
+information.
 
 ### Hindi
 

@@ -62,7 +62,8 @@
           <svg id="spark"><use href="#star"/></svg>
         </div>
         <div id="keys" aria-label="Magic keypad" role="group"></div>
-        <button id="dial" class="primary green"><svg><use href="#phone"/></svg>Call Santa</button>
+        <button id="dial" class="primary green" aria-describedby="mic-info"><svg><use href="#phone"/></svg><span>Call Santa</span></button>
+        <p id="mic-info">Ask a grown-up first. This call uses your microphone and browser speech service.</p>
       </section>
       <section id="calling" hidden aria-labelledby="calling-title">
         <div class="ring"><svg><use href="#phone"/></svg></div>
@@ -72,20 +73,15 @@
       </section>
       <section id="live" hidden aria-labelledby="live-title">
         <h2 id="live-title" tabindex="-1">Santa</h2>
-        <div id="status" role="status"></div>
-        <div class="words">
-          <p id="reply" aria-live="polite"></p>
-          <button id="replay" class="text-button" aria-label="Hear Santa again"><svg><use href="#volume"/></svg></button>
+        <div class="voice-meter" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+          <svg><use href="#volume"/></svg>
+          <i></i><i></i><i></i><i></i>
         </div>
-        <p id="heard"></p>
-        <div id="choices"></div>
-        <button class="primary green" id="talk"><svg><use href="#mic"/></svg><span>Tap to talk</span></button>
-        <form id="message-form" class="field">
-          <input type="text" id="message" autocomplete="off" maxlength="160" placeholder="Type a reply" enterkeyhint="send" aria-label="Your reply">
-          <button type="submit" aria-label="Send reply"><svg><use href="#arrow"/></svg></button>
-        </form>
+        <div id="status" role="status"></div>
+        <p id="reply" class="words" aria-live="polite"></p>
         <p class="notice" id="call-notice" role="status"></p>
-        <button class="hangup text-button"><svg><use href="#phone"/></svg>End call</button>
+        <button class="primary hangup"><svg><use href="#phone"/></svg>End call</button>
       </section>
       <section id="goodbye" hidden aria-labelledby="bye-title">
         <svg class="big-star"><use href="#star"/></svg>
@@ -110,9 +106,11 @@
     <button id="disable-ai" class="text-button" hidden>Use story mode</button>
     <p id="model-details"></p>
     <h3>Voice &amp; privacy</h3>
-    <p>Melo saves just the name and preferences in this browser. Chat stays in memory until hang-up. Your browser’s speech service may process audio or spoken text online. Tap the listening button to stop hands-free mode.</p>
-    <label id="voice-label">Santa’s voice <select id="voices"><option value="">Automatic</option></select></label>
+    <p>Melo saves just the name and preferences in this browser. Chat stays in memory until hang-up. The mic listens after each reply and stops during Santa’s turn. Mute pauses the call. Your browser’s speech service may process audio or spoken text online.</p>
+    <p>North Pole Santa uses a synthetic voice. The first call may download about 32 MB for new lines. If browser recognition is unavailable, local listening can download about 65 MB more.</p>
+    <label id="voice-label">Santa’s voice <select id="voices"><option value="">North Pole Santa</option></select></label>
     <button id="sample" class="text-button">Play voice sample</button>
+    <p id="sample-note" role="status"></p>
     <button id="forget" class="text-button">Forget saved name</button>
     <p id="forgotten" role="status"></p>
     <form method="dialog"><button class="speak">Done</button></form>
@@ -120,11 +118,10 @@
 
   <dialog id="permission" aria-labelledby="permission-title">
     <h2 id="permission-title">Ask a grown-up</h2>
-    <p>May we use the microphone for this call? Your browser may send speech to its voice service. Melo doesn’t record or save audio.</p>
+    <p>May we use the microphone for your name and call? Santa listens after each reply. Your browser may send speech to its voice service. Melo doesn’t record or save audio.</p>
     <p>Use a nickname. Please don’t share your address, school or other private details.</p>
-    <label class="hands-free"><input type="checkbox" id="hands-free">Listen after each Santa reply until hang-up</label>
     <button id="allow" class="primary green">Use microphone</button>
-    <button id="decline" class="text-button">Type instead</button>
+    <button id="decline" class="text-button">Type my name instead</button>
   </dialog>
 </body>
 </html>

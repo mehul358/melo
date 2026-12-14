@@ -1,7 +1,7 @@
 // Only the conversation lives here. The child's name is added to the local
 // greeting after generation and is never needed for a model prompt.
 export const opening = "What’s your Christmas wish?";
-export const rules = "You are Santa Claus, talking to a little child. Be warm and silly. Give a short answer in simple words, then one related question. Under 22 words. No promises, secrets, scary topics or personal questions.";
+export const rules = "You are Santa Claus, on a Christmas phone call with a little child. Sound warm and jolly. Answer aloud in simple words, then ask one short, playful question. Under 22 words. No promises, secrets, scary topics or personal questions.";
 const example = [
   { role: "system", content: rules },
   { role: "user", content: "Do elves like cake?" },
@@ -46,16 +46,14 @@ export function checkedReply(raw) {
   return reply;
 }
 
-// A complete, no-download alternative. Choices let a non-reader play with a
-// grown-up even if the device has neither a speech recognizer nor a model.
-export const starters = ["A teddy bear", "A train"];
+// Keep each prompt short enough to follow by ear.
 const stories = [
-  ["What color ribbon should the elves use?", "Red", "Green"],
-  ["Who should ride up front in my sleigh?", "A puppy", "A penguin"],
-  ["What shall we pack for a little snack?", "Cookies", "Carrots"],
-  ["Where should we fly next?", "The moon", "A rainbow"],
-  ["Shall we build something in the snow?", "A snowman", "A castle"],
-  ["What sound should our magic sleigh make?", "Jingle bells", "Choo choo"],
+  "What color ribbon should the elves use?",
+  "Who should ride up front in my sleigh?",
+  "What shall we pack for a little snack?",
+  "Where should we fly next?",
+  "What should we build in the snow?",
+  "What sound should our magic sleigh make?",
 ];
 const reactions = [
   [/\b(?:train|choo|engine)\b/i, "Choo choo! A tiny train just puffed out a cloud of snow!"],
@@ -82,8 +80,7 @@ const reactions = [
 export function storyReply(text, turn) {
   const reaction = reactions.find(([match]) => match.test(text));
   const lead = reaction?.[1] || ["What a wish!", "Ho ho ho!", "Thanks for telling me!", "Oh, my stars!"][turn % 4];
-  const [question, ...choices] = stories[turn % stories.length];
-  return { reply: lead + " " + question, choices };
+  return lead + " " + stories[turn % stories.length];
 }
 
 // Small models sometimes repeat the child's words and ask "How about you?"
@@ -92,13 +89,13 @@ export function conversationTurn(generated, text, turn, history) {
   if (!generated || history.some(item => item.content === generated)) return storyReply(text, turn);
   const answer = generated.replace(/(?:what|how) about you\?$/i, "").trim();
   if (!answer) return storyReply(text, turn);
-  if (answer.includes("?") || answer.length > 85) return { reply: answer, choices: [] };
+  if (answer.includes("?") || answer.length > 85) return answer;
   const followUps = [
-    [/\b(?:train|car|plane|boat|bike)\b/i, "Where should we go first?", "The moon", "The North Pole"],
-    [/\b(?:cat|kitten|dog|puppy|teddy|bear)\b/i, "What shall we put on its head?", "A red hat", "A crown"],
-    [/\b(?:cookie|cookies|cake|biscuit)\b/i, "What shall we sprinkle on top?", "Stars", "Snowflakes"],
+    [/\b(?:train|car|plane|boat|bike)\b/i, "Where should we go first?"],
+    [/\b(?:cat|kitten|dog|puppy|teddy|bear)\b/i, "What shall we put on its head?"],
+    [/\b(?:cookie|cookies|cake|biscuit)\b/i, "What shall we sprinkle on top?"],
   ];
   const topic = followUps.find(([match]) => match.test(text));
-  const [question, ...choices] = topic ? topic.slice(1) : stories[turn % stories.length];
-  return { reply: answer + " " + question, choices };
+  const question = topic?.[1] ?? stories[turn % stories.length];
+  return answer + " " + question;
 }

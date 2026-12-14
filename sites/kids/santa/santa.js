@@ -1,5 +1,6 @@
-import { cleanName, validName, opening, safeguard, starters, conversationTurn } from "./conversation.js";
+import { cleanName, validName, opening, safeguard, conversationTurn } from "./conversation.js";
 import { LocalModel } from "./model.js";
+import { listen, prepareListening } from "./voice/listen.js";
 import * as audio from "./sound.js";
 
 const $ = id => document.getElementById(id);
@@ -10,12 +11,10 @@ let screen = "welcome";
 let digits = "";
 let call;
 let currentName = "";
-let micAllowed = false;
-let listening = false;
+let mic;
 let listenAfterSpeech;
 let muted = false;
 let ringTimer;
-let thinking = false;
 
 function read(key) {
   try { return localStorage.getItem("melo.santa." + key) || ""; }
@@ -80,18 +79,22 @@ $("disable-ai").onclick = () => {
 function listVoices() {
   const names = audio.voices().map(voice => voice.name);
   const selection = read("voice");
-  $("voices").replaceChildren(new Option("Automatic", ""), ...names.map(name => new Option(name, name)));
-  $("voices").value = names.includes(selection) ? selection : "";
-  audio.selectVoice(selection);
+  $("voices").replaceChildren(new Option("North Pole Santa", ""), new Option("Automatic device voice", "device"), ...names.map(name => new Option(name, name)));
+  $("voices").value = (names.includes(selection) || selection === "device") ? selection : "";
+  audio.selectVoice($("voices").value);
 }
 window.speechSynthesis?.addEventListener?.("voiceschanged", listVoices);
 $("voices").onchange = () => {
   save("voice", $("voices").value);
   audio.selectVoice($("voices").value);
+  if (call || screen === "dialer") audio.prepareVoice();
 };
 $("sample").onclick = () => {
   if (muted) toggleSound();
-  audio.speak("Ho, ho, ho! Merry Christmas, my little friend!");
+  $("sample-note").textContent = "Playing sample…";
+  audio.speak("Ho, ho, ho! Merry Christmas, my little friend!", error => {
+    $("sample-note").textContent = error ? "This voice is unavailable. Try another." : "";
+  });
 };
 $("forget").onclick = () => {
   save("name", "");
@@ -105,82 +108,126 @@ $("forget").onclick = () => {
   $("forgotten").textContent = "Saved name removed.";
 };
 function openSettings() {
-  endHandsFree();
-  audio.hush();
-  readyStatus();
+  pause();
   $("forgotten").textContent = "";
+  $("sample-note").textContent = "";
   listVoices();
   settings.showModal();
   settings.scrollTop = 0;
 }
 $("parents").onclick = $("mode").onclick = openSettings;
-settings.onclose = () => audio.hush();
+settings.onclose = () => {
+  audio.hush();
+  resume();
+};
 
 function toggleSound() {
   muted = !muted;
   audio.mute(muted);
   $("sound").setAttribute("aria-label", muted ? "Turn on sound" : "Mute sound");
   $("sound").querySelector("use").setAttribute("href", muted ? "#muted" : "#volume");
-  if (muted) endHandsFree();
-  else if (screen === "live" && !thinking && !listening) replay();
-  else audio.chime([4, 7]);
+  $("dial").querySelector("span").textContent = muted ? "Call with sound" : "Call Santa";
+  if (muted) pause();
+  else {
+    audio.prepareVoice();
+    if (call) resume();
+    else audio.chime([4, 7]);
+  }
 }
 $("sound").onclick = toggleSound;
 
-function readyStatus() {
-  if (screen === "live" && !thinking && !listening) $("status").textContent = "Your turn";
+function paused() {
+  return muted || settings.open || document.hidden;
 }
-function endHandsFree() {
-  $("hands-free").checked = false;
+
+function pause() {
   stopMic();
+  audio.hush();
+  audio.stopChimes();
+  if (call) phase("paused");
 }
+
+function resume() {
+  if (!call || paused()) return;
+  if (call.thinking) phase("thinking");
+  else speakTurn();
+}
+
+const phases = {
+  speaking: ["Santa is talking", "volume"],
+  listening: ["Santa is listening…", "mic"],
+  loading: ["Getting the microphone ready…", "snow"],
+  permission: ["Starting the microphone…", "mic"],
+  thinking: ["Santa is thinking…", "star"],
+  paused: ["Call paused", "muted"],
+  error: ["Ask a grown-up for help", "muted"],
+};
+function phase(key) {
+  const [label, icon] = phases[key];
+  $("live").dataset.phase = key;
+  $("status").textContent = label;
+  $("live").querySelector("use").setAttribute("href", "#" + icon);
+}
+
 function stopMic() {
   clearTimeout(listenAfterSpeech);
-  listening = false;
-  audio.stopListening();
-  for (const [id, label] of [["say-name", "Say my name"], ["talk", "Tap to talk"]]) {
-    $(id).classList.remove("listening");
-    $(id).querySelector("span").textContent = label;
-  }
-  readyStatus();
+  mic?.abort();
+  mic = null;
+  $("say-name").classList.remove("listening");
+  $("say-name").querySelector("span").textContent = "Say my name";
 }
-function useMic() {
-  if (listening) return endHandsFree();
-  if (thinking || !["welcome", "live"].includes(screen)) return;
+
+async function hear(naming) {
+  if (!naming && (!call || call.thinking || paused())) return;
+  stopMic();
   audio.hush();
-  readyStatus();
-  if (!micAllowed) return permission.showModal();
-  const naming = screen === "welcome";
-  const button = naming ? $("say-name") : $("talk");
+  const request = new AbortController();
+  mic = request;
   const notice = naming ? $("name-notice") : $("call-notice");
   notice.textContent = "";
-  listening = true;
-  button.classList.add("listening");
-  button.querySelector("span").textContent = "Listening… Tap to stop";
-  if (!naming) $("status").textContent = "Santa is listening";
-  audio.listen((text, error) => {
-    stopMic();
-    if (error) {
-      endHandsFree();
-      notice.textContent = error;
-    } else if (naming) {
-      const name = cleanName(text.replace(/^(?:my name is|i am|i['’]m|it['’]s|call me)\s+/i, "").replace(/[.!?]+$/, ""));
-      $("name").value = name;
-      if (!validName(name)) notice.textContent = "Try just a first name or nickname.";
-    } else {
-      send(text);
-    }
-  });
+  const status = key => {
+    if (request.signal.aborted) return;
+    if (!naming) return phase(key);
+    $("say-name").classList.toggle("listening", key === "listening");
+    $("say-name").querySelector("span").textContent = key === "loading" ? "Getting ready…" :
+      key === "thinking" ? "One moment…" : key === "permission" ? "Starting mic…" : "Listening…";
+  };
+  let text;
+  try {
+    text = await listen(request.signal, status);
+  } catch (error) {
+    if (request.signal.aborted) return;
+    if (!naming) phase("error");
+    notice.textContent = error.message + (naming ? " You can type your name." : "");
+    return;
+  } finally {
+    if (mic === request) stopMic();
+  }
+  if (naming) {
+    const name = cleanName(text.replace(/^(?:my name is|i am|i['’]m|it['’]s|call me)\s+/i, "").replace(/[.!?]+$/, ""));
+    if (validName(name)) $("name").value = name;
+    else notice.textContent = "Try saying just your first name or nickname.";
+    return;
+  }
+  if (!call || paused()) return;
+  if (!text) {
+    if (++call.silences === 1) return say("Take your time, little one. I’m listening!");
+    return say("I can’t hear you, little friend. Let’s try again later!", true);
+  }
+  call.silences = 0;
+  send(text);
 }
-$("say-name").onclick = $("talk").onclick = useMic;
+$("say-name").onclick = () => {
+  if (mic) return stopMic();
+  permission.showModal();
+};
 $("allow").onclick = () => {
-  micAllowed = true;
   permission.close();
-  useMic();
+  hear(true);
 };
 $("decline").onclick = () => {
   permission.close();
-  $(screen === "welcome" ? "name" : "message").focus();
+  $("name").focus();
 };
 
 function showDialer() {
@@ -189,6 +236,7 @@ function showDialer() {
   digits = "";
   updateDisplay();
   show("dialer");
+  audio.prepareVoice();
   audio.chime([0, 4, 7]);
   audio.speak("Tap the green button to call Santa!");
 }
@@ -247,117 +295,88 @@ $("erase-digit").onclick = () => {
   audio.chime([-7]);
 };
 
-function replay() {
-  if (thinking) return;
+// Only one side owns the microphone at a time. Leave a short gap so that
+// the recognizer doesn't pick up the tail of the speaker audio.
+function speakTurn() {
   stopMic();
-  if (muted) return toggleSound();
   $("call-notice").textContent = "";
-  $("status").textContent = "Santa is talking";
+  if (paused()) return phase("paused");
+  phase("speaking");
   audio.speak($("reply").textContent, error => {
-    readyStatus();
+    if (!call || paused()) return;
     if (error) {
-      endHandsFree();
-      $("call-notice").textContent = "Read Santa’s words above or try another voice in Grown-ups.";
-    } else if ($("hands-free").checked && micAllowed && !document.hidden && !settings.open) {
-      listenAfterSpeech = setTimeout(useMic, 500);
+      phase("error");
+      $("call-notice").textContent = "Santa’s voice couldn’t play. Choose another voice in Grown-ups.";
+      return;
     }
+    if (call.lastTurn) return hangUp(false);
+    listenAfterSpeech = setTimeout(() => hear(false), 350);
   });
 }
-$("replay").onclick = replay;
 
-function say(reply, choices) {
-  thinking = false;
-  $("talk").disabled = $("replay").disabled = $("message-form").querySelector("button").disabled = false;
+function say(reply, lastTurn = false) {
+  call.thinking = false;
+  call.lastTurn = lastTurn;
   $("reply").textContent = reply;
-  $("choices").replaceChildren(...choices.map(label => {
-    const choice = document.createElement("button");
-    choice.textContent = label;
-    choice.onclick = () => send(label);
-    return choice;
-  }));
-  if (muted || settings.open || document.hidden) readyStatus();
-  else replay();
+  speakTurn();
 }
 
 $("dial").onclick = () => {
+  if (muted) toggleSound();
+  audio.prepareVoice();
+  prepareListening();
   show("calling");
   audio.chime([4, 4, 4, null, 4, 4, 4, null, 4, 7, 0, 2, 4], 0.15);
   ringTimer = setTimeout(() => {
-    call = { controller: new AbortController(), history: [], turn: 0 };
+    call = { controller: new AbortController(), history: [], turn: 0, silences: 0 };
     show("live");
-    say("Ho, ho, ho! Hello, " + (currentName || "friend") + "! " + opening, starters);
+    say("Ho, ho, ho! Hello, " + (currentName || "my little friend") + "! " + opening);
   }, 2350);
 };
 
 async function send(value) {
   const text = value.trim().slice(0, 160);
-  if (thinking || !call || !text) return;
-  stopMic();
-  audio.hush();
-  if (/^(?:bye|bye bye|goodbye|good night|hang up|end call)( santa)?[.! ]*$/i.test(text)) return hangUp();
-  $("message").value = "";
-  $("call-notice").textContent = "";
-  $("choices").replaceChildren();
+  if (/^(?:bye|bye bye|goodbye|good night|hang up|end call)(?:,? santa)?[.! ]*$/i.test(text)) return hangUp();
   const safeResponse = safeguard(text);
-  $("heard").textContent = safeResponse ? "" : "You: " + text;
-  const turn = call.turn++;
-  if (safeResponse) {
-    endHandsFree();
-    return say(safeResponse, []);
-  }
-  thinking = true;
-  $("talk").disabled = $("replay").disabled = $("message-form").querySelector("button").disabled = true;
-  $("status").textContent = "Santa is thinking…";
+  if (safeResponse) return say(safeResponse, safeResponse.includes("grown-up you trust"));
+  call.thinking = true;
+  phase("thinking");
   const { controller, history } = call;
+  const turn = call.turn++;
   history.push({ role: "user", content: text });
   if (history.length > 15) history.splice(0, 10);
   const generated = await model.respond(history, controller.signal);
   if (controller.signal.aborted) return;
-  const { reply, choices } = conversationTurn(generated, text, turn, history);
+  const reply = conversationTurn(generated, text, turn, history);
   history.push({ role: "assistant", content: reply });
-  say(reply, choices);
+  say(reply);
 }
-
-$("message-form").onsubmit = event => {
-  event.preventDefault();
-  send($("message").value);
-};
-$("message").oninput = endHandsFree;
 
 function clearCall() {
   clearTimeout(ringTimer);
-  audio.stopChimes();
   call?.controller.abort();
   call = null;
-  thinking = false;
-  micAllowed = false;
+  pause();
   model.clear();
-  endHandsFree();
-  audio.hush();
-  $("message").value = "";
-  for (const id of ["heard", "reply", "choices", "call-notice", "hello"]) $(id).replaceChildren();
+  for (const id of ["reply", "call-notice", "hello"]) $(id).replaceChildren();
 }
-function hangUp() {
+function hangUp(goodbye = true) {
   const cancelled = screen === "calling";
   clearCall();
   if (cancelled) return showDialer();
   show("goodbye");
   $("farewell").textContent = "Thanks for calling, " + (currentName || "friend") + "!";
-  audio.speak("Merry Christmas! " + $("farewell").textContent);
+  if (goodbye) audio.speak("Merry Christmas! Thanks for calling!");
 }
-for (const button of document.querySelectorAll(".hangup")) button.onclick = hangUp;
+for (const button of document.querySelectorAll(".hangup")) button.onclick = () => hangUp();
 $("again").onclick = showDialer;
 window.addEventListener("pagehide", clearCall);
 window.addEventListener("pageshow", event => {
   if (event.persisted) show("welcome");
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    endHandsFree();
-    audio.stopChimes();
-    audio.hush();
-    readyStatus();
-  }
+  if (document.hidden) pause();
+  else resume();
 });
 
 for (let i = 0; i < 42; i++) {
