@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 146 74" fill="none">
+  <defs>
+    <linearGradient id="green" x2=".1" y2="1">
+      <stop stop-color="#4ea858"/>
+      <stop offset="1" stop-color="#03604a"/>
+    </linearGradient>
+    <radialGradient id="red" cx=".34" cy=".2" r=".81">
+      <stop stop-color="#ff8061"/>
+      <stop offset=".43" stop-color="#ef3633"/>
+      <stop offset="1" stop-color="#b21924"/>
+    </radialGradient>
+    <g id="leaf">
+      <path d="M72 48Q43 44 37 56Q29 40 13 43Q17 32 3 13Q25 21 33 8Q40 23 56 18Q53 33 72 48Z" fill="url(#green)" stroke="#07593e" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M64 44Q35 34 15 22Q35 38 64 44Z" fill="#b7da70"/>
+    </g>
+    <g id="berry">
+      <circle r="12" fill="url(#red)" stroke="#a61d1f" stroke-width="1.6"/>
+      <ellipse cx="-3.5" cy="-5" rx="3.4" ry="2.6" transform="rotate(-22 -3.5 -5)" fill="#ffddab"/>
+    </g>
+  </defs>
+  <use href="#leaf"/>
+  <use href="#leaf" transform="translate(146) scale(-1 1)"/>
+  <use href="#berry" x="62" y="41"/>
+  <use href="#berry" x="84" y="40"/>
+  <use href="#berry" x="74" y="57"/>
+</svg>

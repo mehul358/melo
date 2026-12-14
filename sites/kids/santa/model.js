@@ -1,0 +1,181 @@
+import { prompts, checkedReply } from "./conversation.js";
+
+// No hosted inference. Only fetch the large model after a grown-up opts in.
+// Version-pin both the runtime and the quantized weights. Browser Cache Storage
+// is scoped to this site and contains static files, never prompts or replies.
+const runtime = "https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.7/esm/";
+const weights = "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba88dbac95fed2528c92514c131d73eb5a174b/Qwen2.5-0.5B-Instruct-Q4_0.gguf";
+const cacheName = "melo-santa-qwen-v1";
+const options = { expectedOutputs: [{ type: "text", languages: ["en"] }] };
+
+async function loadFile(cache, url, integrity, download, signal, progress) {
+  const stored = await cache.match(url);
+  if (stored) return stored.blob();
+  if (!download) throw new Error("Model is no longer cached");
+  const response = await fetch(url, { signal, integrity, credentials: "omit", referrerPolicy: "no-referrer" });
+  if (!response.ok) throw new Error("Download failed");
+  let bytes = 0;
+  const measured = response.body.pipeThrough(new TransformStream({
+    transform(chunk, out) {
+      bytes += chunk.length;
+      progress?.(Math.min(99, Math.round(bytes / 352972352 * 100)));
+      out.enqueue(chunk);
+    },
+  }));
+  const file = await new Response(measured, { headers: response.headers }).blob();
+  if (url === weights && file.size !== 352972352) throw new Error("Incomplete download");
+  await cache.put(url, new Response(file));
+  return file;
+}
+
+async function loadQwen(download, signal, progress) {
+  const cache = await caches.open(cacheName);
+  const js = await loadFile(cache, runtime + "index.js",
+    "sha384-U1pgPytbOtin+iY7IVTpmstPKwc//TDMzaSO0ZDEp/HmpVwtF0f1DItMaHeevo4T", download, signal);
+  const wasm = await loadFile(cache, runtime + "single-thread/wllama.wasm",
+    "sha384-lTFTQBnNESuGBGlLKgvQwMjIOfLze+rkddHsbPjPCgMqcvX/bsrH3yqVnzru6rJp", download, signal);
+  const model = await loadFile(cache, weights, "", download, signal, progress);
+  progress(100);
+  signal.throwIfAborted();
+  const jsURL = URL.createObjectURL(js);
+  const wasmURL = URL.createObjectURL(wasm);
+  let engine;
+  try {
+    const { Wllama } = await import(jsURL);
+    const quiet = () => {};
+    engine = new Wllama({ "single-thread/wllama.wasm": wasmURL }, {
+      suppressNativeLog: true,
+      logger: { debug: quiet, log: quiet, warn: quiet, error: quiet },
+    });
+    await engine.loadModel([model], { n_ctx: 1024, n_threads: 1 });
+    // Cache the static instruction prefix while the child dials.
+    await engine.createChatCompletion(prompts([]), { nPredict: 0, abortSignal: signal });
+    signal.throwIfAborted();
+    return engine;
+  } catch (error) {
+    await engine?.exit().catch(() => {});
+    throw error;
+  } finally {
+    URL.revokeObjectURL(jsURL);
+    URL.revokeObjectURL(wasmURL);
+  }
+}
+
+export class LocalModel {
+  constructor(update) {
+    this.update = update;
+    this.progress = 0;
+    this.mode = "story";
+    this.canDownload = !!(window.caches && window.WebAssembly && window.TransformStream);
+  }
+
+  async init(preference) {
+    if (preference === "qwen") return this.start("qwen", false);
+    try {
+      this.native = await window.LanguageModel?.availability(options);
+    } catch { /* No built-in model here. */ }
+    if (this.mode === "story" && preference !== "story" && this.native === "available") {
+      this.mode = "native";
+    }
+    this.update();
+  }
+
+  async start(kind, download = true) {
+    this.setup?.abort();
+    const controller = new AbortController();
+    this.setup = controller;
+    this.mode = "loading";
+    this.progress = 0;
+    this.update();
+    const progress = value => {
+      if (controller.signal.aborted || this.progress === value) return;
+      this.progress = value;
+      this.update();
+    };
+    try {
+      if (kind === "native") {
+        const session = await window.LanguageModel.create({
+          ...options, signal: controller.signal,
+          monitor: m => m.addEventListener("downloadprogress", e => progress(Math.round(e.loaded * 100))),
+        });
+        session.destroy();
+        this.native = "available";
+      } else {
+        this.engine = await loadQwen(download, controller.signal, progress);
+      }
+      if (controller.signal.aborted) return;
+      this.mode = kind;
+    } catch {
+      if (controller.signal.aborted) return;
+      this.mode = "failed";
+      this.native = "unavailable";
+    }
+    this.update();
+  }
+
+  async disable() {
+    this.setup?.abort();
+    this.active?.abort();
+    this.mode = "story";
+    const previous = this.engine;
+    this.engine = null;
+    this.update();
+    await previous?.exit().catch(() => {});
+    await window.caches?.delete(cacheName).catch(() => {});
+  }
+
+  get ready() {
+    return this.mode === "native" || this.mode === "qwen";
+  }
+
+  async respond(history, signal) {
+    if (!this.ready || this.active || signal.aborted) return "";
+    const controller = new AbortController();
+    this.active = controller;
+    const abort = () => controller.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, 12000);
+    // WASM can take time to notice an abort during prompt processing. Return a
+    // prepared line promptly, but never start two generations on one engine.
+    const stopped = new Promise(resolve => {
+      controller.signal.addEventListener("abort", () => resolve(""), { once: true });
+    });
+    const generation = this.generate(prompts(history), controller.signal)
+      .then(raw => controller.signal.aborted ? "" : checkedReply(raw))
+      .catch(() => "")
+      .finally(() => {
+        this.active = null;
+        if (controller.signal.aborted) this.clear();
+      });
+    try {
+      return await Promise.race([generation, stopped]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    }
+  }
+
+  async generate(messages, signal) {
+    if (this.mode === "native") {
+      const session = await window.LanguageModel.create({
+        ...options, signal, initialPrompts: messages.slice(0, -1),
+      });
+      try {
+        return await session.prompt(messages.at(-1).content, { signal });
+      } finally {
+        session.destroy();
+      }
+    }
+    return this.engine.createChatCompletion(messages, {
+      useCache: true, nPredict: 38, abortSignal: signal,
+      sampling: { temp: 0.62, top_k: 30 },
+      onNewToken(token, piece, text, stop) {
+        if (/[.!?].+[.!?]$/.test(text) || text.endsWith("?")) stop.abortSignal();
+      },
+    });
+  }
+
+  clear() {
+    if (!this.active) this.engine?.kvClear().catch(() => {});
+  }
+}

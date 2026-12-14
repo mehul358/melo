@@ -34,6 +34,13 @@ Validate the entire repository with:
 node scripts/validate-sites.mjs
 ```
 
+### Call Santa
+
+Serve `sites/kids` as above and open [Call Santa](http://localhost:8888/santa/).
+The **Grown-ups** panel controls on-device AI and speech. See
+[architecture](docs/architecture.md#call-santa) for model downloads, privacy
+and testing.
+
 ## Deployment
 
 Each category is a separate Netlify project connected to this repository. A push

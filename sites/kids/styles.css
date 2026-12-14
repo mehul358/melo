@@ -110,7 +110,7 @@ h1 {
 
 .site-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 18px;
 }
 
@@ -146,6 +146,7 @@ h1 {
   font-weight: 700;
 }
 
+.santa .card-icon { background: #0d254f url("santa/north-pole.webp") 24% 16% / 225% auto; }
 .hindi .card-icon { color: #9b3f00; background: #ffddb4; }
 .portugal .card-icon { color: #6530aa; background: #e7d8ff; }
 

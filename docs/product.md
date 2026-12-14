@@ -2,9 +2,8 @@
 
 ## Audience
 
-The site is a public personal hub. Its current experiences are designed primarily
-for children learning Hindi and learning about Portugal, with durable areas ready
-for public travel, software, and utility projects.
+The site is a public personal hub. It offers learning and imaginative play for
+children, with areas for travel, software, and utility projects.
 
 ## Product principles
 
@@ -16,6 +15,19 @@ for public travel, software, and utility projects.
 - Keep the deployment and maintenance burden low.
 
 ## Current experiences
+
+### Call Santa
+
+At `kids.melo.ink/santa/`, children ages 3–6 can make a pretend call with a
+grown-up. Type or speak a nickname, play the musical keys, then tap **Call
+Santa**. Any sequence works, including no digits at all. No telephone number
+is dialed. Children can tap to talk, type or choose a suggested response.
+Grown-ups can opt into hands-free replies at the microphone prompt.
+
+Use **Grown-ups** to choose Santa’s voice, clear the remembered name, or turn
+on an on-device language model. Story mode uses prepared lines without a
+model download. AI can make mistakes, so play together and avoid sharing
+private information.
 
 ### Hindi
 
