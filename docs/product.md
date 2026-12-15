@@ -28,9 +28,11 @@ Say “Goodbye, Santa” or use **End call** to hang up.
 
 Use **Grown-ups** to sample the North Pole Santa voice, switch to a device
 voice, clear the remembered name, or turn on an on-device language model.
-Story mode uses prepared lines. Both modes may download speech models on
-first use. AI can make mistakes, so play together and avoid sharing private
-information.
+During a call, this panel also explains where the last reply came from.
+Santa remembers common wishes and story details until hang-up, even in
+story mode or if a model response takes too long. Both modes may download
+speech models on first use. AI can make mistakes, so play together and
+avoid sharing private information.
 
 ### Hindi
 

@@ -49,7 +49,7 @@ async function loadQwen(download, signal, progress) {
     });
     await engine.loadModel([model], { n_ctx: 1024, n_threads: 1 });
     // Cache the static instruction prefix while the child dials.
-    await engine.createChatCompletion(prompts([]), { nPredict: 0, abortSignal: signal });
+    await warm(engine, [], signal);
     signal.throwIfAborted();
     return engine;
   } catch (error) {
@@ -59,6 +59,15 @@ async function loadQwen(download, signal, progress) {
     URL.revokeObjectURL(jsURL);
     URL.revokeObjectURL(wasmURL);
   }
+}
+
+// Prepare the next request while the child hears Santa. The cached prefix
+// must contain the actual spoken reply, including any local follow-up.
+async function warm(engine, history, signal) {
+  const prompt = await engine.formatChat(prompts(history), false);
+  if (!signal.aborted) await engine.createCompletion(prompt, {
+    useCache: true, nPredict: 0, abortSignal: signal,
+  });
 }
 
 export class LocalModel {
@@ -128,24 +137,50 @@ export class LocalModel {
     return this.mode === "native" || this.mode === "qwen";
   }
 
-  async respond(history, signal) {
+  prepare(history, signal) {
+    if (this.mode !== "qwen" || this.active || this.warming || signal.aborted) return;
+    const engine = this.engine;
+    this.warming = warm(engine, history, signal)
+      .catch(() => {}) // A cold request can still run normally.
+      .finally(() => {
+        this.warming = null;
+        if (signal.aborted && engine === this.engine) this.clear();
+      });
+  }
+
+  async respond(history, signal, prefix = "") {
+    this.reason = !this.ready ? this.mode : this.active ? "busy" : "";
     if (!this.ready || this.active || signal.aborted) return "";
     const controller = new AbortController();
     this.active = controller;
     const abort = () => controller.abort();
     signal.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(abort, 12000);
-    // WASM can take time to notice an abort during prompt processing. Return a
-    // prepared line promptly, but never start two generations on one engine.
+    const timer = setTimeout(() => {
+      this.reason = "slow";
+      abort();
+    }, 12000);
+    // WASM can take time to notice an abort during prompt processing. Never
+    // run two generations on one engine or lose the whole cache on timeout.
+    let complete = "";
     const stopped = new Promise(resolve => {
-      controller.signal.addEventListener("abort", () => resolve(""), { once: true });
+      controller.signal.addEventListener("abort", () => resolve(signal.aborted ? "" : complete), { once: true });
     });
-    const generation = this.generate(prompts(history), controller.signal)
-      .then(raw => controller.signal.aborted ? "" : checkedReply(raw))
-      .catch(() => "")
+    const generation = this.generate(prompts(history), controller.signal, prefix, text => {
+      complete = checkedReply(text);
+    })
+      .then(raw => {
+        if (controller.signal.aborted) return "";
+        const reply = checkedReply(raw);
+        if (!reply) this.reason = "screened";
+        return reply;
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) this.reason = "failed";
+        return "";
+      })
       .finally(() => {
         this.active = null;
-        if (controller.signal.aborted) this.clear();
+        if (signal.aborted) this.clear();
       });
     try {
       return await Promise.race([generation, stopped]);
@@ -155,8 +190,9 @@ export class LocalModel {
     }
   }
 
-  async generate(messages, signal) {
+  async generate(messages, signal, prefix, onSentence) {
     if (this.mode === "native") {
+      if (prefix) messages[0].content += ' Begin with "' + prefix + '".';
       const session = await window.LanguageModel.create({
         ...options, signal, initialPrompts: messages.slice(0, -1),
       });
@@ -166,16 +202,26 @@ export class LocalModel {
         session.destroy();
       }
     }
-    return this.engine.createChatCompletion(messages, {
-      useCache: true, nPredict: 38, abortSignal: signal,
-      sampling: { temp: 0.62, top_k: 30 },
+    await this.warming;
+    signal.throwIfAborted();
+    // Complete a short, trusted sentence opening. This anchors small models
+    // on the current subject without rewriting the child's actual words.
+    const prompt = await this.engine.formatChat(messages, true);
+    signal.throwIfAborted();
+    const continuation = await this.engine.createCompletion(prompt + prefix, {
+      useCache: true, nPredict: 34, abortSignal: signal,
+      sampling: { temp: 0.48, top_k: 20, top_p: 0.9 },
       onNewToken(token, piece, text, stop) {
-        if (/[.!?].+[.!?]$/.test(text) || text.endsWith("?")) stop.abortSignal();
+        if (!/[.!?]$/.test(text)) return;
+        const sentence = prefix + text;
+        onSentence(sentence);
+        if (sentence.length > 14 || text.endsWith("?")) stop.abortSignal();
       },
     });
+    return prefix + continuation;
   }
 
   clear() {
-    if (!this.active) this.engine?.kvClear().catch(() => {});
+    if (!this.active && !this.warming) this.engine?.kvClear().catch(() => {});
   }
 }

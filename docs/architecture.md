@@ -37,12 +37,23 @@ are self-contained. There are two ways to run the conversation model locally.
   enough free memory and storage. Removing the download switches to story
   mode. The browser may evict the cache.
 
-Only the nickname, voice choice and model preference use localStorage. The
-conversation stays in memory for the call. The model receives a bounded
-history without the saved name. Local checks redirect sensitive topics and
-screen generated replies. A failed, slow or rejected turn uses a prepared
-response. Filters cannot guarantee appropriate output. Adult supervision is
-important.
+Only the nickname, voice choice and model preference use localStorage.
+Each call gets its own `Dialogue`. It keeps the wish exchange and a short
+window of recent turns, including the questions Santa actually asked.
+Common toys, colors, destinations and companions also have a small
+vocabulary for direct recall. This lets Santa interpret a one-word answer
+and keep the subject when the language model is unavailable. Hang-up
+discards the dialogue. The saved name stays out of the model prompt.
+
+Qwen completes a short sentence starter when the topic is recognized.
+While Santa speaks, the browser prepares the next prompt using the final
+reply. A timeout keeps the reusable prompt cache. The browser checks the
+complete response before playback and drops repeated questions. A slow,
+failed or rejected response uses the current topic and last question to
+choose a prepared line. **Grown-ups** shows the source of the last reply
+without displaying or saving a transcript. Small models can lose track of
+details or contradict themselves, and filters cannot guarantee appropriate
+output. Adult supervision is important.
 
 **Voice input.** The initial name can be typed or spoken. Calls are voice
 only. Each turn starts listening after playback ends. Web Speech uses the

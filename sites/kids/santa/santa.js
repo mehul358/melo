@@ -1,4 +1,5 @@
-import { cleanName, validName, opening, safeguard, conversationTurn } from "./conversation.js";
+import { cleanName, validName, opening, helpReply } from "./conversation.js";
+import { Dialogue } from "./dialogue.js";
 import { LocalModel } from "./model.js";
 import { listen, prepareListening } from "./voice/listen.js";
 import * as audio from "./sound.js";
@@ -60,7 +61,7 @@ function updateModel() {
   $("disable-ai").textContent = busy ? "Cancel setup" :
     mode === "qwen" ? "Remove download & use story mode" : "Use story mode";
   $("model-details").textContent = model.ready || busy
-    ? "Replies run locally. A slow or unsuitable reply switches to a prepared line for that turn."
+    ? "Santa remembers the conversation until hang-up. If AI is slow or misses a turn, Santa can still follow the story."
     : builtIn ? "Your browser may download several GB for its model. Use Wi-Fi. There’s no fee per call."
     : canDownload ? "Optional Qwen model from Hugging Face with a player from jsDelivr. Use Wi-Fi and a recent device. No account or fee per call."
     : "This browser can only run story mode.";
@@ -107,8 +108,24 @@ $("forget").onclick = () => {
   if (screen === "live") $("reply").textContent = $("reply").textContent.replace(/Hello, .+! What’s/, "Hello, friend! What’s");
   $("forgotten").textContent = "Saved name removed.";
 };
+const replySources = {
+  ai: "The last reply used on-device AI.",
+  local: "Santa answered directly using this call’s context.",
+  safety: "Santa used a prepared response for a sensitive topic or gift request.",
+  story: "The last reply used story mode.",
+  prepared: "Santa used the story because the AI repeated itself or missed the topic.",
+  loading: "Santa used the story while AI was loading.",
+  busy: "Santa used the story while AI finished the previous turn.",
+  slow: "Santa used the story because AI took too long.",
+  screened: "Santa used the story because the AI response didn’t pass the reply checks.",
+  failed: "Santa used the story because AI was unavailable.",
+};
+
 function openSettings() {
   pause();
+  const source = call?.dialogue.source;
+  $("reply-source").hidden = !source;
+  $("reply-source").textContent = replySources[source] || "";
   $("forgotten").textContent = "";
   $("sample-note").textContent = "";
   listVoices();
@@ -328,7 +345,7 @@ $("dial").onclick = () => {
   show("calling");
   audio.chime([4, 4, 4, null, 4, 4, 4, null, 4, 7, 0, 2, 4], 0.15);
   ringTimer = setTimeout(() => {
-    call = { controller: new AbortController(), history: [], turn: 0, silences: 0 };
+    call = { controller: new AbortController(), dialogue: new Dialogue(), silences: 0 };
     show("live");
     say("Ho, ho, ho! Hello, " + (currentName || "my little friend") + "! " + opening);
   }, 2350);
@@ -337,19 +354,12 @@ $("dial").onclick = () => {
 async function send(value) {
   const text = value.trim().slice(0, 160);
   if (/^(?:bye|bye bye|goodbye|good night|hang up|end call)(?:,? santa)?[.! ]*$/i.test(text)) return hangUp();
-  const safeResponse = safeguard(text);
-  if (safeResponse) return say(safeResponse, safeResponse.includes("grown-up you trust"));
   call.thinking = true;
   phase("thinking");
-  const { controller, history } = call;
-  const turn = call.turn++;
-  history.push({ role: "user", content: text });
-  if (history.length > 15) history.splice(0, 10);
-  const generated = await model.respond(history, controller.signal);
+  const { controller, dialogue } = call;
+  const reply = await dialogue.reply(text, model, controller.signal);
   if (controller.signal.aborted) return;
-  const reply = conversationTurn(generated, text, turn, history);
-  history.push({ role: "assistant", content: reply });
-  say(reply);
+  say(reply, reply === helpReply);
 }
 
 function clearCall() {
