@@ -82,6 +82,8 @@ let hintStep = -1;
 let attempts = 0;
 let running = false;
 let runToken = 0;
+let successTimer;
+let reading = null;
 let idCounter = 0;
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -116,14 +118,35 @@ function makeBlock(item) {
 
 function isContainer(block) { return Array.isArray(block.body); }
 
+// Re-read before each change so a tab only updates the field it edited.
+// A reset in another tab invalidates this session's old drafts and scores.
+function refreshProgress() {
+  if (!storageWritable) return;
+  const latest = loadGameState(storage, LEVELS);
+  if (!latest.writable || latest.state.resetId !== gameState.resetId) {
+    storageWritable = false;
+    elements.saveStatus.textContent = "Saved for this tab";
+    return;
+  }
+  gameState = latest.state;
+}
+
 function saveProgress() {
-  const level = currentLevel();
-  gameState.activeLevelId = level.id;
-  gameState.levels[level.id].draftProgram = cloneProgram(program);
+  gameState.activeLevelId = currentLevel().id;
   if (storageWritable && !saveGameState(storage, gameState)) {
     storageWritable = false;
     elements.saveStatus.textContent = "Saved for this tab";
   }
+}
+
+function saveDraft() {
+  refreshProgress();
+  gameState.levels[currentLevel().id].draftProgram = cloneProgram(program);
+  saveProgress();
+}
+
+function cancelSuccess() {
+  window.clearTimeout(successTimer);
 }
 
 function setMessage(text, kind = "") {
@@ -221,11 +244,13 @@ function focusAfterRender(focusKey) {
 }
 
 function commitMutation(nextProgram, options = {}) {
+  if (running) return;
+  cancelSuccess();
   undoStack.push(cloneProgram(program));
   if (undoStack.length > 30) undoStack.shift();
   program = nextProgram;
   if (activeContainerId && !containsBlock(program, activeContainerId)) activeContainerId = options.parentId ?? null;
-  saveProgress();
+  saveDraft();
   worldState = { ...currentLevel().board.start };
   activeBlockId = null;
   elements.attemptBadge.textContent = "Ready!";
@@ -380,6 +405,7 @@ function renderTray() {
 }
 
 function renderControls() {
+  elements.showAnswer.disabled = running;
   elements.undo.disabled = running || !undoStack.length;
   elements.clear.disabled = running || nodeCount(program) === 0;
   elements.run.classList.toggle("running", running);
@@ -455,9 +481,13 @@ function renderAll() {
   elements.saveStatus.textContent = storageWritable ? "Saved on this device" : "Saved for this tab";
 }
 
-function loadLevel(index) {
+function loadLevel(index, { reset = false } = {}) {
   if (!isLevelUnlocked(LEVELS, gameState, index)) return;
+  cancelSuccess();
+  stopReading();
   stopRun(false);
+  if (!reset) refreshProgress();
+  elements.attemptBadge.textContent = "Ready!";
   levelIndex = index;
   const level = currentLevel();
   gameState.activeLevelId = level.id;
@@ -492,6 +522,7 @@ async function runProgram() {
     return;
   }
   const level = currentLevel();
+  cancelSuccess();
   const snapshot = cloneProgram(program);
   const result = executeProgram(snapshot, level);
   if (result.outcome === "invalid-program") {
@@ -530,9 +561,10 @@ async function runProgram() {
   if (token !== runToken) return;
 
   running = false;
+  renderProgram();
   renderTray();
   renderControls();
-  if (result.outcome === "goal") finishLevel(result);
+  if (result.outcome === "goal") finishLevel(result, snapshot);
   else {
     attempts += 1;
     elements.attemptBadge.textContent = "Try again";
@@ -555,15 +587,15 @@ function stopRun(withMessage) {
   renderControls();
 }
 
-function finishLevel(result) {
+function finishLevel(result, snapshot) {
   const level = currentLevel();
+  refreshProgress();
   const progress = gameState.levels[level.id];
-  const stars = scoreProgram(program, level);
+  const stars = scoreProgram(snapshot, level);
   progress.completed = true;
   progress.bestStars = Math.max(progress.bestStars, stars);
-  progress.bestBlockCount = progress.bestBlockCount === null ? nodeCount(program) : Math.min(progress.bestBlockCount, nodeCount(program));
+  progress.bestBlockCount = progress.bestBlockCount === null ? nodeCount(program) : Math.min(progress.bestBlockCount, nodeCount(snapshot));
   progress.completedAt = new Date().toISOString();
-  progress.draftProgram = cloneProgram(program);
   saveProgress();
   elements.attemptBadge.textContent = "Made it!";
   setMessage("Level complete — nice coding!", "success");
@@ -576,7 +608,7 @@ function finishLevel(result) {
   elements.successStars.setAttribute("aria-label", `${best} of 3 stars`);
   elements.starNote.textContent = best === 3 ? "A super-short solution!" : "Trail complete! Replay anytime to try shorter code.";
   elements.next.textContent = levelIndex === LEVELS.length - 1 ? "See all trails" : "Next trail →";
-  window.setTimeout(() => elements.successDialog.showModal(), prefersReducedMotion.matches ? 0 : 320);
+  successTimer = window.setTimeout(() => elements.successDialog.showModal(), prefersReducedMotion.matches ? 0 : 320);
 }
 
 function showHint(step = hintStep + 1) {
@@ -598,6 +630,7 @@ elements.closeHint.addEventListener("click", () => {
   elements.hintButton.focus();
 });
 elements.showAnswer.addEventListener("click", () => {
+  if (running) return;
   commitMutation(freshProgram(currentLevel().referenceProgram), { message: "Here’s code to try. Press Run and watch it!" });
   activeContainerId = null;
   renderProgram();
@@ -614,7 +647,8 @@ elements.undo.addEventListener("click", () => {
   const previous = undoStack.pop();
   program = previous;
   if (activeContainerId && !containsBlock(program, activeContainerId)) activeContainerId = null;
-  saveProgress();
+  cancelSuccess();
+  saveDraft();
   resetWorld("Undo worked. Your last change is back.");
   renderTray();
   renderControls();
@@ -630,6 +664,7 @@ elements.confirmClear.addEventListener("click", () => {
 });
 elements.run.addEventListener("click", runProgram);
 elements.levelButton.addEventListener("click", () => {
+  cancelSuccess();
   renderLevels();
   elements.levelDialog.showModal();
 });
@@ -645,9 +680,10 @@ elements.resetCancel.addEventListener("click", () => elements.resetDialog.close(
 elements.confirmReset.addEventListener("click", () => {
   resetGameState(storage);
   gameState = createDefaultState(LEVELS);
+  gameState.resetId = nextId();
   storageWritable = Boolean(storage);
   elements.resetDialog.close();
-  loadLevel(0);
+  loadLevel(0, { reset: true });
 });
 elements.replay.addEventListener("click", () => {
   elements.successDialog.close();
@@ -663,24 +699,34 @@ elements.next.addEventListener("click", () => {
   }
 });
 
+function resetReadButton() {
+  reading = null;
+  elements.readButton.innerHTML = "🔊 <span>Read</span>";
+  elements.readButton.setAttribute("aria-label", "Read the mission aloud");
+}
+
+function stopReading() {
+  if (!reading) return;
+  resetReadButton();
+  window.speechSynthesis.cancel();
+}
+
 elements.readButton.addEventListener("click", () => {
   if (!("speechSynthesis" in window)) {
     setMessage("Read aloud is not available in this browser. The mission is written above.", "problem");
     return;
   }
-  if (window.speechSynthesis.speaking) {
-    window.speechSynthesis.cancel();
-    elements.readButton.innerHTML = "🔊 <span>Read</span>";
-    elements.readButton.setAttribute("aria-label", "Read the mission aloud");
+  if (reading) {
+    stopReading();
     return;
   }
   const text = `${currentLevel().title}. ${currentLevel().instruction}${elements.hintPanel.hidden ? "" : ` Clue: ${elements.hintText.textContent}`}`;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = .86;
   utterance.pitch = 1.08;
+  reading = utterance;
   utterance.onend = utterance.onerror = () => {
-    elements.readButton.innerHTML = "🔊 <span>Read</span>";
-    elements.readButton.setAttribute("aria-label", "Read the mission aloud");
+    if (reading === utterance) resetReadButton();
   };
   elements.readButton.innerHTML = "■ <span>Stop</span>";
   elements.readButton.setAttribute("aria-label", "Stop reading the mission");
@@ -688,9 +734,5 @@ elements.readButton.addEventListener("click", () => {
 });
 
 [elements.levelDialog, elements.successDialog, elements.confirmDialog, elements.resetDialog].forEach(closeOnBackdrop);
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") saveProgress();
-});
-
 renderAll();
 if (loaded.warning) setMessage(loaded.warning, "problem");

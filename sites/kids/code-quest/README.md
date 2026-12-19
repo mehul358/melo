@@ -73,10 +73,15 @@ conditions.
 
 The experience has no accounts, analytics, remote API calls, free-text inputs,
 or personal data collection. It saves only completion, best stars, best block
-count, the current level, and per-level code drafts in browser `localStorage`
-under `melo:kids:code-quest`. A last-known-good backup is retained locally.
+count, the current level, per-level code drafts, and a reset identifier in browser
+`localStorage` under `melo:kids:code-quest`. A last-known-good backup is retained locally.
 Malformed data resets safely; a future schema is not overwritten. If storage
 is blocked, the game continues in memory for the current tab.
+
+Each edit saves immediately. Tabs refresh stored progress before writing,
+and finishing a run updates scores without replacing a newer draft. Concurrent
+edits to the same draft use the last write. After a reset, older tabs switch
+to in-memory play on their next save. Reload them to resume device saves.
 
 ## Validation
 

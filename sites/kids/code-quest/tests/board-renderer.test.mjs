@@ -9,4 +9,3 @@ test("base tiles use explicit grid coordinates so overlays never shift the path"
   assert.match(appSource, /cell\.style\.gridRow = y \+ 1/);
   assert.match(appSource, /isGoal \? " goal-cell"/);
 });
-

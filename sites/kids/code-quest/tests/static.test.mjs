@@ -32,5 +32,6 @@ test("the game does not collect names, analytics, or remote gameplay data", asyn
   const source = files.join("\n");
   assert.doesNotMatch(source, /\bfetch\s*\(/);
   assert.doesNotMatch(source, /XMLHttpRequest|sendBeacon|analytics|telemetry/i);
-  assert.doesNotMatch(source, /aarit/i);
+  const html = await readFile(new URL("index.html", root), "utf8");
+  assert.doesNotMatch(html, /<(?:input|textarea)\b|contenteditable/i);
 });

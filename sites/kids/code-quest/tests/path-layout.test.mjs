@@ -21,4 +21,3 @@ test("level validation rejects a yellow path that continues beyond the goal", ()
   assert.equal(validation.valid, false);
   assert.match(validation.errors.join(" "), /(unused path cells|other end of the path)/);
 });
-

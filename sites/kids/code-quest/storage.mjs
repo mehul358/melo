@@ -54,6 +54,7 @@ function normalizeState(candidate, levels) {
   }
 
   if (levels.some((level) => level.id === candidate.activeLevelId)) base.activeLevelId = candidate.activeLevelId;
+  if (typeof candidate.resetId === "string") base.resetId = candidate.resetId;
   base.updatedAt = typeof candidate.updatedAt === "string" ? candidate.updatedAt : null;
   return base;
 }

@@ -28,4 +28,3 @@ test("level validation rejects a closed path with no clear finish", () => {
   assert.equal(validation.valid, false);
   assert.match(validation.errors.join(" "), /end of the path/);
 });
-
