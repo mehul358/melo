@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Build block code, guide Pip through twenty playful mazes, and learn sequences, loops, debugging, and conditions.">
+  <meta name="theme-color" content="#5b36d9">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Code Quest — Melo Kids">
+  <meta property="og:description" content="Build it. Run it. Fix it! A playful first coding adventure for young learners.">
+  <meta property="og:image" content="https://kids.melo.ink/code-quest/og.png">
+  <meta property="og:url" content="https://kids.melo.ink/code-quest/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Code Quest — Melo Kids">
+  <meta name="twitter:description" content="Build it. Run it. Fix it! A playful first coding adventure for young learners.">
+  <meta name="twitter:image" content="https://kids.melo.ink/code-quest/og.png">
+  <title>Code Quest — Melo Kids</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="clarity.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to code</a>
+
+  <header class="topbar">
+    <a class="back-link" href="/" aria-label="Back to Melo Kids">← <span>Melo Kids</span></a>
+    <div class="level-tools">
+      <button class="level-pill" id="level-button" type="button" aria-haspopup="dialog">🗺️ Map</button>
+      <label class="level-jump">
+        <span class="sr-only">Go directly to a trail</span>
+        <select id="level-select" aria-label="Go directly to a trail"></select>
+      </label>
+    </div>
+    <button class="read-button" id="read-button" type="button" aria-label="Read the mission aloud">🔊 <span>Read</span></button>
+  </header>
+
+  <main class="game-shell">
+    <section class="mission-card" aria-labelledby="mission-title">
+      <div class="mission-copy">
+        <p class="eyebrow" id="concept-label">Command → action</p>
+        <h1 id="mission-title">Help Pip reach the star!</h1>
+        <p id="mission-instruction">Tap Move. Then run your code!</p>
+      </div>
+      <button class="hint-button" id="hint-button" type="button">💡 Tiny clue</button>
+    </section>
+
+    <aside class="hint-panel" id="hint-panel" hidden aria-live="polite">
+      <span class="hint-spark" aria-hidden="true">✨</span>
+      <p id="hint-text"></p>
+      <button id="show-answer-button" type="button" hidden>Show code to try</button>
+      <button class="icon-button" id="close-hint-button" type="button" aria-label="Close clue">×</button>
+    </aside>
+
+    <section class="play-grid" aria-label="Coding game">
+      <article class="world-card" aria-labelledby="world-title">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Watch</p>
+            <h2 id="world-title">Pip’s path</h2>
+          </div>
+          <span class="attempt-badge" id="attempt-badge">Ready!</span>
+        </div>
+        <div class="board-wrap">
+          <div class="board" id="board" role="img" aria-describedby="board-description"></div>
+        </div>
+        <div class="maze-key" aria-label="Maze color key">
+          <span><i class="key-swatch path-key" aria-hidden="true"></i>Yellow path</span>
+          <span><i class="key-swatch wall-key" aria-hidden="true"></i>Green hedge</span>
+          <span><i class="key-start" aria-hidden="true">GO</i>Start</span>
+        </div>
+        <p class="sr-only" id="board-description"></p>
+        <p class="game-message" id="game-message" role="status" aria-live="polite">Build a path, then watch your code run.</p>
+      </article>
+
+      <article class="code-card" id="workspace" aria-labelledby="code-title">
+        <div class="code-heading">
+          <div>
+            <p class="eyebrow">Build</p>
+            <h2 id="code-title">Your code</h2>
+          </div>
+          <div class="code-meta">
+            <span class="block-count" id="block-count">0 / 3 blocks</span>
+            <span class="save-status" id="save-status">Saved on this device</span>
+          </div>
+        </div>
+
+        <div class="target-banner" id="target-banner" hidden>
+          <span id="target-label">Adding inside Repeat</span>
+          <button id="target-main-button" type="button">Back to main code</button>
+        </div>
+
+        <div class="program-wrap">
+          <ol class="program-list" id="program-list" aria-label="Program steps"></ol>
+          <button class="empty-step" id="empty-step" type="button">＋ Tap a block below</button>
+        </div>
+
+        <section class="tray-section" aria-labelledby="tray-title">
+          <div class="tray-heading">
+            <h3 id="tray-title">Block tray</h3>
+            <span>Tap to add</span>
+          </div>
+          <div class="block-tray" id="block-tray"></div>
+        </section>
+      </article>
+    </section>
+  </main>
+
+  <div class="action-bar" aria-label="Program controls">
+    <button class="undo-button" id="undo-button" type="button">↶ <span>Undo</span></button>
+    <button class="clear-button" id="clear-button" type="button">⌫ <span>Clear</span></button>
+    <button class="run-button" id="run-button" type="button">▶ Run code</button>
+  </div>
+
+  <dialog class="level-dialog" id="level-dialog" aria-labelledby="level-dialog-title">
+    <div class="dialog-heading">
+      <div>
+        <p class="eyebrow">Your adventure</p>
+        <h2 id="level-dialog-title">Jump to any trail</h2>
+      </div>
+      <button class="icon-button dialog-close" type="button" aria-label="Close level picker">×</button>
+    </div>
+    <div class="level-grid" id="level-grid"></div>
+    <div class="dialog-footer">
+      <p>Every trail is open. Progress is private and saved only on this device.</p>
+      <button class="reset-progress-button" id="reset-progress-button" type="button">Reset progress</button>
+    </div>
+  </dialog>
+
+  <dialog class="success-dialog" id="success-dialog" aria-labelledby="success-title">
+    <div class="celebration" aria-hidden="true">★</div>
+    <p class="eyebrow">Trail complete</p>
+    <h2 id="success-title">You coded it!</h2>
+    <p id="success-copy">Pip reached the star.</p>
+    <div class="stars" id="success-stars" aria-label="3 of 3 stars">★★★</div>
+    <p class="star-note" id="star-note">A super-short solution!</p>
+    <div class="success-actions">
+      <button class="secondary-button" id="replay-button" type="button">Replay</button>
+      <button class="next-button" id="next-button" type="button">Next trail →</button>
+    </div>
+  </dialog>
+
+  <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <p class="eyebrow">Just checking</p>
+    <h2 id="confirm-title">Clear this code?</h2>
+    <p>You can use Undo right after.</p>
+    <div class="dialog-actions">
+      <button class="secondary-button confirm-cancel" type="button">Keep it</button>
+      <button class="danger-button" id="confirm-clear-button" type="button">Clear code</button>
+    </div>
+  </dialog>
+
+  <dialog class="confirm-dialog" id="reset-dialog" aria-labelledby="reset-title">
+    <p class="eyebrow">Grown-up check</p>
+    <h2 id="reset-title">Reset every trail?</h2>
+    <p>This clears stars and saved code on this device.</p>
+    <div class="dialog-actions">
+      <button class="secondary-button reset-cancel" type="button">Go back</button>
+      <button class="danger-button" id="confirm-reset-button" type="button">Yes, reset</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
