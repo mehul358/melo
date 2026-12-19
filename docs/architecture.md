@@ -2,13 +2,14 @@
 
 ## Overview
 
-Netlify deploys each top-level directory under `sites/` as an independent static
-category project. Experiences below a category are ordinary paths in the same
-deployment. There is no compile step or application server.
+Netlify deploys each top-level directory under `sites/` as an independent category
+project. Experiences below a category are ordinary paths in the same
+deployment. Kids has a public-only asset build and serverless Santa endpoints; other categories remain static.
 
 ```text
 melo.ink                 ← sites/home
 kids.melo.ink            ← sites/kids
+  /santa/                ← sites/kids/santa
   /hindi/                ← sites/kids/hindi
   /portugal/             ← sites/kids/portugal
 travel.melo.ink          ← sites/travel
@@ -17,6 +18,97 @@ tools.melo.ink           ← sites/tools
 ```
 
 ## Applications
+
+### Call Santa
+
+Santa uses browser TTS and offers online or optional local-model conversation.
+Online inference is NOT eligible for child-directed release while its provider
+is Gemini: the known under-18 restriction remains a blocker. No hardening or
+parental checkbox resolves that provider restriction. No credentials or remote
+settings are configured by this change.
+
+Public UI lives in `sites/kids/santa`; server code lives outside every public
+root in `netlify/kids-functions` and `netlify/kids-lib`. The production provider
+adapter pins `gemini-3.5-flash-lite`, sends only text, rejects redirects, bounds
+requests/responses, applies input/output checks, and returns fixed errors. It
+has no automatic model/provider fallback or content logging. A native/Qwen
+failure preserves the local preference. Dialogue cannot cross model changes.
+
+A single-flight call lifecycle claims each dial attempt BEFORE authorization.
+Cancel, lock, mode change and page hide invalidate its controller and timer;
+ring and speech/listening callbacks recheck identity before doing work. Local
+safety is evaluated immediately after transcription and before online session
+checks. Reviewed distress notices end the call and remain visible even if TTS
+fails; connectivity/quota failures do not suppress them. Privacy notices clear
+history; server filtering checks supplied history before provider credentials
+or inference. These regex checks are not comprehensive PII/child-safety controls.
+
+The private access code (`SANTA_ACCESS_CODE`, owner-set, 32–256 characters) signs
+HttpOnly/Secure/host-only/SameSite=Strict cookies. Consent covers online calls
+within ONE explicitly unlocked 30-minute session, not just one call. The cookie
+is persistent until expiry unless logout succeeds; closing the browser is NOT
+reliable deletion. The client does not restore consent from a cached cookie.
+Consent is bound to a public non-bearer session-generation identifier. Status
+must match that generation and expiry, and inference must supply the same
+identifier as the signed cookie. A replacement from another tab is never
+adopted. BroadcastChannel provides prompt same-origin invalidation where
+available; generation checks remain authoritative if it is unavailable. Mode
+change/expiry/lock clear the checkbox, history and active work.
+
+Endpoints are separated so ordinary status polling cannot exhaust logout:
+
+| Path | Purpose | Declared platform limit |
+| --- | --- | --- |
+| `/api/santa-session` POST | Unlock/explicit consent | 5/minute per IP/domain |
+| `/api/santa-status` GET | Check generation/expiry | 60/minute per IP/domain |
+| `/api/santa-lock` DELETE | Clear cookie; no credential read | No application rate rule |
+| `/api/santa` POST | Authenticated generation | 10/minute per IP/domain |
+
+Status requests do not enter the cookie-write queue and obsolete checks are
+aborted. Every session request, including its response body, has a four-second
+client deadline. Unlock/logout writes are serialized; a stalled unlock cannot
+queue logout indefinitely. Lock stops local work synchronously, publishes a
+cross-tab notice, and reports success only on a confirmed DELETE. Failure or
+timeout explicitly warns that the cookie may still be valid and offers retry;
+no advice to close the browser is presented as deletion. Platform-wide WAF,
+network and account controls can still block logout. Verify native rule/path
+isolation in an authorized preview using non-sensitive metadata; offline tests
+cannot prove Netlify enforcement.
+
+Supplementary warm-process limits are 20 generations/session, 10/minute/process,
+100/day/process and one concurrent inference/session/process. They are NOT a
+durable shared budget and reset or multiply with process replacement/scaling.
+No external service or paid dependency is required or configured. Stateless
+cookies cannot revoke a stolen copy on another device before expiry without
+access-code rotation or shared state. Client abort cannot retract inference
+already accepted by the provider. Late cookie-header/browser abort behavior
+still needs real-browser verification; client consent remains fail-closed.
+
+Hosted unlock/status/inference require a trusted production deploy context and
+an approved origin: `https://kids.melo.ink`, the platform-provided site URL, or
+exact native/immutable deploy URLs derived from trusted site/deploy metadata.
+Arbitrary Origin/Host/forwarding headers and `*.netlify.app` are not trusted.
+Preview/branch inference/unlock/status is disabled before credential access.
+Logout only clears the caller's own cookie and requires a same-origin DELETE
+with the custom header; it is not hidden behind login/status budgets. HTTP
+localhost requires the custom server's private marker plus a loopback socket,
+not a forged request URL. The local server binds to 127.0.0.1.
+
+Model assets use version/revision pins; selected JS/WASM downloads have SRI.
+Wllama still executes with page-origin privileges, and workers/transitive CDN
+assets have not received a full supply-chain audit. Browser recognition can
+send audio to its vendor BEFORE a transcript exists to screen, and browser TTS
+may use remote voices. No API key is sent to browser code or model prompts.
+The public build uses a reviewed exact inventory, rejects symlinks/common secret
+patterns and verifies static references, manifest/icons and license files.
+Heuristics cannot prove that arbitrary/encoded secrets are absent. Runtime
+handlers do not log content/headers/exceptions or forward upstream error bodies.
+
+For manual local setup only (not executed during offline review):
+`node --env-file-if-exists=.env scripts/serve-kids.mjs`. Owner-managed credentials
+are loaded only at runtime. Offline tests never load dotenv files and use fake
+adapters. The earlier live timeout remains unresolved; speech/latency require
+separately authorized browser checks.
 
 ### Hindi learning app
 
@@ -55,3 +147,84 @@ authentication and a separate security design first.
 
 No secret may be embedded in client code. Private values belong in local `.env.local`
 files or Netlify environment variables, depending on where they are consumed.
+
+### UI-controlled Kids deployment and old branches
+
+Authoritative, project-specific settings are recorded in
+`scripts/kids-netlify-ui.json`. No Netlify settings were changed.
+
+| UI setting | Required value |
+| --- | --- |
+| Package | **Not set** |
+| Base | `/` (repository root) |
+| Build command | `node scripts/build-kids.mjs` |
+| Publish | `dist/kids` |
+| Functions | `netlify/kids-functions` |
+| Node | 22, set in UI/non-secret `NODE_VERSION` |
+| Deploy logs | Private |
+
+Netlify searches package, base, then root for config. Keeping package unset
+with base `/` avoids selecting older nested `sites/kids/netlify.toml` files.
+Those old main/Code Quest/Santa files publish `.` and have no new build command;
+setting package to Kids on an old branch could therefore select the wrong
+publish root. The user-reported PR #19 preview (no build, `sites/kids`, zero
+functions) matches the existing UI's static settings, not this hardened build.
+No logs were opened. Its metadata does not establish current production config.
+
+After an authorized UI change, older branches lacking `scripts/build-kids.mjs`
+fail the required command rather than silently publishing source. Builds and
+paths resolve from root: the script is `<repo>/scripts/build-kids.mjs`, output
+`<repo>/dist/kids`, backend `<repo>/netlify/kids-functions`. The nested TOML is
+compatibility/reference only, not relied upon for these settings or Node version.
+
+`sites/kids/_headers` is explicitly reviewed and copied to `dist/kids/_headers`.
+It retains global nosniff, referrer and Permissions-Policy headers plus Santa's
+scoped CSP/referrer rule. Function responses supply their own headers in code.
+The ignored Kids TOMLs contain no redirects to port; Home's `_redirects` and
+other categories are unchanged. Function paths/rate limits remain in each
+handler's exported config; the UI functions directory must discover all FOUR
+handlers. Any future TOML-only bundler/runtime/redirect change must be ported
+explicitly or will be ignored. Actual overlapping-header/native rate-limit
+behavior requires authorized preview checks (no payloads/keys in logs).
+
+The build and CI reject a root `netlify.toml` by metadata before any secret file
+could be opened. This is not absolute protection: a root TOML that replaces the
+UI build command can prevent the guard from executing. Required CI/branch
+protection and code review must also reject such a root config. Do not create
+one to configure Kids or change other Melo projects' UI settings. The isolated
+Kids review audit compares changes to the cached main merge base, not HEAD.
+
+Free-plan scope constraint (user-reported, not inspected): `GEMINI_API_KEY` is
+Production-only but available to Builds, Functions and Runtime; narrowing scopes
+requires an upgrade. This change does NOT require an upgrade or claim the key
+is Functions-only. Keep both the provider key and access code Production-only,
+never copy them into code, TOML, GitHub Actions, command strings or client assets,
+and keep logs private. The dependency-free build deliberately never reads runtime
+secrets or dumps the environment. Broader scope still exposes secrets to trusted
+production build code/plugins; least-privilege isolation cannot be guaranteed
+on this plan. Deploy only reviewed production code. No secret/scope was read or
+changed; all existing credential edits remain owner-managed and untouched.
+
+Sources: [Netlify monorepos](https://docs.netlify.com/build/configure-builds/monorepos/),
+[custom headers](https://docs.netlify.com/manage/routing/headers/).
+
+### Integration and verification
+
+The isolated integration is based on Code Quest PR #19 head `e784c9a`, preserving
+its source and all four launcher cards/styles. Do not overwrite a launcher with
+a whole branch copy. Offline checks include both suites, actual UI-handler race
+tests in a mocked VM, site validation, reviewed inventory/links/headers/licenses,
+syntax and the merge-base isolation audit. Generated output and dotenv files
+are excluded from Git. The temporary integration worktree does not modify the
+original reviewer's tree. Stop for independent re-review before submission.
+
+Future authorization is required for any push, PR, merge, Netlify UI change or
+deploy. First use a credential-free preview: confirm command/output/config,
+four discovered functions, effective static headers, separate native budgets
+and logout availability, local preference/voice behavior and failed online
+access. Do not log credentials or conversation bodies. Resolve child-provider
+eligibility before any online production enablement. Only then may an owner
+configure the production gate and authorize an end-to-end synthetic adult check
+from `melo.ink` through Kids to Santa. No Gemini child test or paid fallback is
+authorized by this integration. Continue fixes in the isolated worktree, then
+rerun offline checks and independent review.

@@ -34,11 +34,31 @@ Validate the entire repository with:
 node scripts/validate-sites.mjs
 ```
 
+### Call Santa
+
+Run `node --env-file-if-exists=.env scripts/serve-kids.mjs` with a server-side
+`GEMINI_API_KEY` and a new private `SANTA_ACCESS_CODE` (32–256 characters)
+in `.env`, then open [Call Santa](http://localhost:8888/santa/).
+Use an eligible **unbilled** Google AI Studio project; keep billing disabled.
+The server pins `gemini-3.5-flash-lite`; credential setup remains manual.
+Run `node --test scripts/santa*.test.mjs scripts/kids-integration.test.mjs scripts/kids-call-races.test.mjs` for offline tests (no live requests).
+An adult explicitly consents to online calls in **Grown-ups** for one signed
+30-minute session. Lock failures are retriable; closing the browser is not
+reliable cookie deletion.
+The known Gemini under-18 restriction remains a release blocker.
+Kids must publish the allowlisted `dist/kids` build, not the repository or source
+folder; see the exact Netlify settings and limitations in the architecture guide.
+The **Grown-ups** panel controls on-device AI and speech. See
+[architecture](docs/architecture.md#call-santa) for model downloads, privacy
+and testing.
+
 ## Deployment
 
 Each category is a separate Netlify project connected to this repository. A push
 to `main` deploys the affected category from its corresponding `sites/<category>`
-publish directory. The home site owns the apex domain and keeps redirects from
+publish directory (Kids instead publishes its reviewed `dist/kids` build).
+Keep Kids Package unset and configure the root-based command/publish/functions
+paths in its UI, as documented in the architecture guide. The home site owns the apex domain and keeps redirects from
 the original path-based URLs.
 
 ## Add another experience

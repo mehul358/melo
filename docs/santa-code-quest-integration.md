@@ -1,0 +1,112 @@
+# Local Santa / Code Quest integration
+
+This branch starts at Code Quest PR #19 head
+`e784c9aa2f895cea82ea5a912f346383a85634aa`. The original Santa checkout and
+its pending edits remain untouched. Only explicit non-secret Santa, Kids
+configuration/build/security tests, CI and relevant documentation were copied.
+No dotenv files/templates, credentials, logs, runtime transcripts, generated
+public artifacts or unrelated category edits are part of the commit.
+
+## Reconciliation
+
+The launcher retains Code Quest, Hindi and Portugal and adds the Santa card.
+All four icon styles and visible-focus behavior are retained. The desktop grid
+uses two columns for four cards; the existing phone breakpoint uses one column.
+All Code Quest source and reliability fixes remain byte-for-byte at e784c9a.
+The Home route to Kids and existing category routes are unchanged.
+
+## Configuration target
+
+For the existing Kids Netlify project only:
+
+- Package directory: **Not set** (deliberate old-branch compatibility).
+- Base: `/`, the repository root.
+- Build: `node scripts/build-kids.mjs`.
+- Publish: `dist/kids`.
+- Functions: `netlify/kids-functions`.
+- Node: 22, set in the UI/non-secret NODE_VERSION because nested TOML is ignored.
+- Deploy logs: keep the reported private setting.
+
+The project is UI-controlled: nested TOML is ignored, and all paths resolve
+from the root base. The build copies the reviewed `_headers` into its artifact.
+Old branches missing the script fail the command instead of publishing source. No root Netlify config, dependency install or shared default
+functions folder is introduced. Other Melo projects retain their configurations.
+The shared GitHub workflow adds offline validation, not deployment operations.
+No live Netlify settings were inspected or changed during this integration.
+
+## Manual setup and release blockers
+
+The new `SANTA_ACCESS_CODE` (32–256 characters, high entropy) and provider key
+are owner-managed Production-only secrets; the user-reported free plan exposes
+them to Builds, Functions and Runtime and cannot narrow scopes without upgrade; neither is
+configured or generated here. Preview/branch online calls fail closed even if
+secrets are accidentally shared there. Local development requires explicit
+owner setup and must not use actual credentials during offline tests.
+
+Gemini's known under-18 restriction remains a release blocker for child-directed
+Santa. Hardening and consent do not resolve it. Do not enable online production
+use until an eligible provider and the child-privacy/safety requirements are
+settled. Regex screening is incomplete; browser speech and imported local-model
+runtimes remain third-party trust boundaries. The limits in warm function memory
+are not a durable distributed daily budget. No external quota service or new
+paid dependency is silently required. Lock cancels client work and clears its
+cookie, but cannot retract provider-accepted inference or revoke a stolen cookie
+elsewhere before expiry without shared state or access-code rotation.
+
+## Offline verification and next review
+
+Run site validation, `node scripts/audit-kids-isolation.mjs`,
+`node --test scripts/santa*.test.mjs scripts/kids-integration.test.mjs scripts/kids-call-races.test.mjs`,
+`node --test sites/kids/code-quest/tests/*.test.mjs`, and
+`node scripts/build-kids.mjs`. The reviewed public inventory includes both games,
+Hindi's manifest, and Santa's font/voice license notices. Static local references
+are checked before producing the artifact; dynamic references and real speech
+still need authorized browser verification.
+
+This is a local integration commit, not a Git merge, PR, push or deployment.
+After the independent review, inspect the exact integration diff against e784c9a,
+reconcile any later reviewer corrections in this isolated branch, and rerun
+checks. Refresh remote PR state only when authorized. Then use the normal review
+and credential-free preview process. A production check from melo.ink through
+Kids to Santa must wait for provider eligibility, manual gate setup and explicit
+live-test/deployment authorization. The earlier live timeout remains unverified.
+
+## Re-review fixes
+
+Dial authorization is single-flight before its first await. Attempt identity and
+abort signals own every ring/speech/listen callback; cancel/lock/mode changes
+invalidate them. Distress handling precedes authorization, displays the reviewed
+response and ends independently of 429/offline status or failed TTS.
+
+Consent wording now covers calls in a 30-minute session. It is bound to the
+server generation in both status and inference; another tab's cookie is never
+adopted. Same-origin notifications and expiry clear consent and active work.
+Status uses `/api/santa-status`; unlocking remains throttled at
+`/api/santa-session`; `/api/santa-lock` is a separate same-origin DELETE without
+an application rate rule or credential access. Four-second request deadlines
+bound queues; obsolete status is aborted, logout failures remain honest and
+retriable. Browser/network cookie timing and Netlify-wide limits still need
+preview verification. A stolen cookie cannot be globally revoked without shared
+state or access-code rotation, and accepted provider work cannot be retracted.
+
+The root-TOML guard runs in build/CI, but cannot run if a root TOML replaces the
+build command; required CI/review must enforce that invariant too. No redirect
+rules exist in the ignored Kids TOMLs. Four backend handlers must be discovered
+from the UI functions setting; headers come from the generated artifact, and
+function response headers are defined in code. No remote settings were changed.
+
+## Verified local review snapshot
+
+The final local checks passed 59 Santa/security/integration behavioral tests,
+38 Code Quest tests, all five sites’ validation, syntax checks and whitespace
+checks. The combined artifact contains exactly 94 reviewed files, including
+_headers, with no extra, dotenv or server files. The original checkout’s 42
+approved file fingerprints match the pre-copy snapshot. The original source,
+launcher, dotenv edits and index were not changed by this integration.
+
+This remains a draft for independent re-review. Netlify UI and its current
+production/preview deploys are unchanged. The known Gemini child-use restriction,
+broad free-plan Build scope, real browser cookie timing, distributed quota limits,
+actual Netlify header/rate enforcement and the earlier live timeout remain
+release/integration risks. No live inference, software install, push, merge or
+deployment occurred.

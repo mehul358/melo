@@ -2,9 +2,8 @@
 
 ## Audience
 
-The site is a public personal hub. Its current experiences are designed primarily
-for children learning Hindi and learning about Portugal, with durable areas ready
-for public travel, software, and utility projects.
+The site is a public personal hub. It offers learning and imaginative play for
+children, with areas for travel, software, and utility projects.
 
 ## Product principles
 
@@ -16,6 +15,29 @@ for public travel, software, and utility projects.
 - Keep the deployment and maintenance burden low.
 
 ## Current experiences
+
+### Call Santa
+
+At `kids.melo.ink/santa/`, children ages 3–6 can make a pretend call with a
+grown-up. Type or speak a nickname, play the musical keys, then tap **Call
+Santa**. Any sequence works, including no digits at all. No telephone number
+is dialed. Allow the browser to use the microphone when prompted. During
+the call, children reply by voice only. Santa listens after each question
+and answers when the child finishes speaking. Mute pauses the call.
+Say “Goodbye, Santa” or use **End call** to hang up.
+
+Online calls require a grown-up’s private access code, with explicit online-text consent and a 30-minute browser
+session. Mode changes start a fresh conversation; detected sensitive turns use
+a reviewed notice without contacting the model. This is not verified parental consent.
+
+Santa uses Google Gemini for live replies by default and browser text-to-speech with a
+warm, lower pitch. Online calls send conversation text to Google Gemini.
+Free-tier content may be used by Google to improve its products. Use
+**Grown-ups** to select a device voice, clear the saved nickname, or download
+an optional on-device language model. There are no scripted conversation
+answers; connection failures show a retry control. Local AI keeps model
+inference on the device, while browser speech services may still process
+speech online. AI can make mistakes: play together and avoid private details.
 
 ### Hindi
 

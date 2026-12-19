@@ -18,3 +18,12 @@ jobs:
           node-version: 22
       - name: Validate site boundaries and assets
         run: node scripts/validate-sites.mjs
+      - name: Offline Santa and endpoint security tests
+        run: node --test scripts/santa*.test.mjs scripts/kids-integration.test.mjs scripts/kids-call-races.test.mjs
+      - name: Build public-only Kids assets
+        run: node scripts/build-kids.mjs
+      - name: Offline Code Quest tests when present
+        run: |
+          if [ -d sites/kids/code-quest/tests ]; then
+            node --test sites/kids/code-quest/tests/*.test.mjs
+          fi

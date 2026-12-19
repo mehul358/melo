@@ -1,5 +1,13 @@
+# Compatibility reference only: final Kids deployment keeps Package UNSET.
+# Active build/publish/functions settings live in the Kids UI; see docs.
+# dist/kids/_headers preserves headers when this nested file is not loaded.
 [build]
-  publish = "."
+  base = "/"
+  command = "node scripts/build-kids.mjs"
+  publish = "dist/kids"
+
+[build.environment]
+  NODE_VERSION = "22"
 
 [[headers]]
   for = "/*"
@@ -8,3 +16,12 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), geolocation=(), payment=()"
+
+[functions]
+  directory = "netlify/kids-functions"
+
+[[headers]]
+  for = "/santa/*"
+  [headers.values]
+    Content-Security-Policy = "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+    Referrer-Policy = "no-referrer"
