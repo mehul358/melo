@@ -160,7 +160,8 @@ Authoritative, project-specific settings are recorded in
 | Build command | `node scripts/build-kids.mjs` |
 | Publish | `dist/kids` |
 | Functions | `netlify/kids-functions` |
-| Node | 22, set in UI/non-secret `NODE_VERSION` |
+| Build Node | UI environment variable `NODE_VERSION=22` |
+| Functions Node | UI environment variable `AWS_LAMBDA_JS_RUNTIME=nodejs22.x` |
 | Deploy logs | Private |
 
 Netlify searches package, base, then root for config. Keeping package unset
@@ -228,3 +229,31 @@ configure the production gate and authorize an end-to-end synthetic adult check
 from `melo.ink` through Kids to Santa. No Gemini child test or paid fallback is
 authorized by this integration. Continue fixes in the isolated worktree, then
 rerun offline checks and independent review.
+
+### Node version rollout verification
+
+Set both non-secret variables in the existing Kids project's Environment variables
+UI for all deploy contexts, with Builds scope (all scopes is acceptable on the
+free plan). The owner reports both are now set; this was not independently
+inspected. No settings were changed here.
+
+[Netlify build dependency documentation](https://docs.netlify.com/build/configure-builds/manage-dependencies/)
+says NODE_VERSION, .node-version and .nvmrc override the Dependency management
+UI version. A summary displaying 24.x therefore does not prove the effective
+build uses 24. This checkout has no root version files. Do not infer precedence
+between conflicting version files and variables from that statement alone;
+review future files for conflicts.
+
+[Netlify Functions configuration](https://docs.netlify.com/build/functions/configuration/)
+says AWS_LAMBDA_JS_RUNTIME overrides the build-derived functions runtime, must
+be set through UI/CLI/API rather than TOML, and applies after redeployment.
+The framework Runtime selector is unrelated.
+
+In a future authorized credential-free preview, verify the exact reviewed commit
+and deploy context, build setup's actual Node v22.x selection, the required build
+command and 94-file artifact, and four discovered functions with deployed runtime
+nodejs22.x using non-sensitive deployment metadata. Do not dump environment
+variables or open request/conversation logs. A build version alone does not prove
+the functions runtime. If metadata does not expose it, record it as unverified
+rather than invoking inference or adding a public diagnostics endpoint. Existing
+deploys do not change when variables are saved.
