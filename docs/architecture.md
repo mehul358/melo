@@ -9,6 +9,7 @@ deployment. Kids has a public-only asset build and serverless Santa endpoints; o
 ```text
 melo.ink                 ← sites/home
 kids.melo.ink            ← sites/kids
+  /code-quest/           ← sites/kids/code-quest
   /santa/                ← sites/kids/santa
   /hindi/                ← sites/kids/hindi
   /portugal/             ← sites/kids/portugal
@@ -18,6 +19,22 @@ tools.melo.ink           ← sites/tools
 ```
 
 ## Applications
+
+### Code Quest
+
+`sites/kids/code-quest/` is a self-contained static block-coding maze game with
+20 directly selectable trails. `game-data.mjs` supplies levels and teaching copy;
+`editor.mjs` edits and sanitizes the block tree; `engine.mjs` validates programs
+and produces bounded execution traces. `app.js` renders and animates traces,
+coordinates hints/navigation/Stop, and offers browser-speech read-aloud.
+
+`storage.mjs` saves versioned drafts, completion and best scores under
+`melo:kids:code-quest`, with a local backup and reset identifier. Storage failure
+permits in-memory play; newer schemas are preserved rather than overwritten.
+Run completion preserves a newer saved draft; concurrent same-draft edits use
+the last write. No gameplay backend, account, analytics or free-text input is
+used. Read-aloud still inherits browser speech-service privacy limits. The
+Code Quest README documents curriculum, controls and its offline test suite.
 
 ### Call Santa
 
@@ -39,7 +56,9 @@ Cancel, lock, mode change and page hide invalidate its controller and timer;
 ring and speech/listening callbacks recheck identity before doing work. Local
 safety is evaluated immediately after transcription and before online session
 checks. Reviewed distress notices end the call and remain visible even if TTS
-fails; connectivity/quota failures do not suppress them. Privacy notices clear
+fails or the session expires during playback; connectivity/quota failures do not suppress them.
+Backgrounding cancels pending/active calls, returns to the dialer silently, and
+does not restart speech or microphone capture on restore. Privacy notices clear
 history; server filtering checks supplied history before provider credentials
 or inference. These regex checks are not comprehensive PII/child-safety controls.
 
@@ -66,10 +85,16 @@ Endpoints are separated so ordinary status polling cannot exhaust logout:
 
 Status requests do not enter the cookie-write queue and obsolete checks are
 aborted. Every session request, including its response body, has a four-second
-client deadline. Unlock/logout writes are serialized; a stalled unlock cannot
-queue logout indefinitely. Lock stops local work synchronously, publishes a
-cross-tab notice, and reports success only on a confirmed DELETE. Failure or
-timeout explicitly warns that the cookie may still be valid and offers retry;
+client deadline. Unlock/logout writes use an origin-wide Web Lock across cooperating tabs;
+without Web Locks, online unlock fails closed. A stalled unlock cannot queue
+logout indefinitely. Lock stops local work synchronously, publishes a cross-tab
+notice, and reports success only after DELETE and an unauthorized status check
+inside the mutation lock. A later cross-tab unlock invalidates that confirmation.
+A failed status check leaves confirmation false even if deletion succeeded.
+Ambiguous cookie-write failures persist a non-secret localStorage warning:
+new online unlocks stay disabled and logout cannot be confirmed. Retrying still
+attempts deletion; owner recovery requires revoking old sessions, closing pending
+tabs and then clearing origin site data. Ordinary failures offer retry;
 no advice to close the browser is presented as deletion. Platform-wide WAF,
 network and account controls can still block logout. Verify native rule/path
 isolation in an authorized preview using non-sensitive metadata; offline tests
@@ -85,8 +110,12 @@ already accepted by the provider. Late cookie-header/browser abort behavior
 still needs real-browser verification; client consent remains fail-closed.
 
 Hosted unlock/status/inference require a trusted production deploy context and
-an approved origin: `https://kids.melo.ink`, the platform-provided site URL, or
-exact native/immutable deploy URLs derived from trusted site/deploy metadata.
+the pinned trusted site name `melo-kids` and site URL at `https://kids.melo.ink`
+or `https://melo-kids.netlify.app`. Approved request origins are those two hosts
+and the exact immutable production deploy URL derived from trusted deploy ID.
+Another production project's matching metadata is rejected. The project name
+must be verified before release; renames fail closed and require review. A
+stable site-ID pin is not configured because a verified ID is unavailable.
 Arbitrary Origin/Host/forwarding headers and `*.netlify.app` are not trusted.
 Preview/branch inference/unlock/status is disabled before credential access.
 Logout only clears the caller's own cookie and requires a same-origin DELETE
@@ -103,6 +132,60 @@ The public build uses a reviewed exact inventory, rejects symlinks/common secret
 patterns and verifies static references, manifest/icons and license files.
 Heuristics cannot prove that arbitrary/encoded secrets are absent. Runtime
 handlers do not log content/headers/exceptions or forward upstream error bodies.
+
+#### Local language-model setup and removal
+
+The Grown-ups control checks `window.LanguageModel.availability()`. If built-in
+AI is available, downloadable or downloading, **Use browser AI** prepares that
+browser-managed model. Otherwise, when Cache Storage, WebAssembly and
+TransformStream exist, **Download local AI · 353 MB** selects Qwen2.5-0.5B-Instruct
+Q4_0. The pinned weights are 352,972,352 bytes, with additional Wllama runtime
+assets from jsDelivr. Wllama 2.3.7 runs single-threaded WASM with a 1,024-token
+context. Selected JS/WASM files have SRI; the weights have a pinned revision and
+size check, not a content hash. Do not describe the whole dependency chain as
+integrity-verified or guarantee fully offline startup.
+
+The app caches fetched Qwen weights/runtime blobs in `melo-santa-qwen-v1`, not
+conversation text. A saved Qwen preference attempts cached-only startup;
+missing/evicted files produce local setup failure rather than silently
+redownloading or switching online. A saved native preference likewise remains
+failed if the built-in model is unavailable. Storage eviction, memory/device
+limits and browser support can prevent local operation.
+
+**Use online AI** (or **Cancel & use online AI** during setup) aborts local work,
+exits the Qwen engine and attempts to delete that Qwen cache. Cache deletion is
+best effort; it does not uninstall the browser's built-in model or remove
+Whisper/library-managed caches. Use browser model/site-data controls for those.
+Switching modes clears conversation state and requires fresh online consent;
+choosing remote mode alone does not authorize requests. **Forget saved name**
+removes only the nickname, not models, the voice choice or all preferences.
+
+#### Listening fallback and browser voices
+
+`voice/listen.js` prefers Web Speech recognition in English (en-US). If it is
+absent, or fails to start with a service error, listening falls back to a local
+worker; microphone denial/capture failure is reported rather than bypassed.
+When native recognition is absent, dial preparation may preload the fallback.
+It requires getUserMedia and AudioWorklet, captures audio locally and resamples
+to 16 kHz for `onnx-community/whisper-tiny.en` q8 via Transformers.js 3.7.6 and
+single-threaded WASM. The model revision and entry-library SRI are pinned.
+The UI estimates about 65 MB extra download; no download size or browser
+performance was measured in this offline review. Initial downloads need network
+access. Local fallback audio stays on-device in this code; browser recognition
+can instead send audio to its vendor. No Melo audio recording is persisted.
+
+Active TTS is `sound.js`, using SpeechSynthesisUtterance for the exact reply at
+pitch 0.74 and rate 0.86. The Grown-ups menu lists English browser voices and
+refreshes on `voiceschanged`; its choice is saved by voice name. Automatic
+selection prefers familiar masculine/grandpa names and gives smaller bonuses
+to local and enhanced voices. If the saved voice is absent, automatic selection
+is used. **Play voice sample** tests the current choice. Availability and Santa
+resemblance vary by device; some voices use remote processing. Voice preparation
+discovers voices and does not download a custom voice model. Retained
+`voice/santa-voice.js` and prepared clips/licenses are not wired into the active
+`sound.js` TTS path. Browser speech, microphone and local-model support still
+need authorized device/browser checks; downloaded text inference alone does not
+make the entire experience private or offline.
 
 For manual local setup only (not executed during offline review):
 `node --env-file-if-exists=.env scripts/serve-kids.mjs`. Owner-managed credentials

@@ -16,7 +16,23 @@ children, with areas for travel, software, and utility projects.
 
 ## Current experiences
 
+### Code Quest
+
+At `kids.melo.ink/code-quest/`, early readers build block programs to guide Pip
+through 20 maze trails. Tap or use the keyboard to add movement, turns, loops
+and path conditions. Every trail is directly selectable; stars reward shorter
+programs without gating progression. Progressive hints, reference programs,
+Stop, Undo and optional read-aloud support short play sessions.
+
+Draft programs and progress are saved in this browser, with a local backup;
+blocked storage falls back to in-memory play. Code Quest has no accounts,
+analytics, remote gameplay API or free-text personal-data entry. Read-aloud uses
+browser speech, whose processing depends on the selected browser voice.
+
 ### Call Santa
+
+Online child-directed launch remains blocked by Gemini's under-18 restriction.
+The behavior below describes the implementation, not release approval.
 
 At `kids.melo.ink/santa/`, children ages 3–6 can make a pretend call with a
 grown-up. Type or speak a nickname, play the musical keys, then tap **Call
@@ -35,9 +51,18 @@ warm, lower pitch. Online calls send conversation text to Google Gemini.
 Free-tier content may be used by Google to improve its products. Use
 **Grown-ups** to select a device voice, clear the saved nickname, or download
 an optional on-device language model. There are no scripted conversation
-answers; connection failures show a retry control. Local AI keeps model
+answers apart from reviewed safety/privacy notices; connection failures show a retry control. Local AI keeps model
 inference on the device, while browser speech services may still process
-speech online. AI can make mistakes: play together and avoid private details.
+speech online. The local-model control prefers the browser's built-in AI when
+available; otherwise it offers a roughly 353 MB Qwen download plus runtime
+assets. A separate Whisper speech fallback may download about 65 MB more (the
+UI estimate). **Use online AI** cancels local setup/inference and removes Melo's
+Qwen cache; it does not remove browser-managed models or Whisper caches and does
+not grant online consent. **Forget saved name** clears the nickname, not models
+or all preferences. The voice menu and sample use installed English browser
+voices; a Santa-like voice is device-dependent. AI can make mistakes: play
+together and avoid private details. Backgrounding ends pending/active calls
+silently; terminal distress guidance remains visible.
 
 ### Hindi
 
