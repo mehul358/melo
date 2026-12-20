@@ -89,7 +89,13 @@ client deadline. Unlock/logout writes use an origin-wide Web Lock across coopera
 without Web Locks, online unlock fails closed. A stalled unlock cannot queue
 logout indefinitely. Lock stops local work synchronously, publishes a cross-tab
 notice, and reports success only after DELETE and an unauthorized status check
-inside the mutation lock. A later cross-tab unlock invalidates that confirmation.
+inside the mutation lock. A later cross-tab unlock invalidates that confirmation. Shared non-secret
+mutation state and a separate logout-intent tombstone are checked even when
+notifications are absent or delayed. Logout publishes intent before queuing;
+previously queued unlocks and submissions during pending logout are rejected
+inside the Web Lock. A fresh explicit unlock after completion remains possible.
+Ready/confirmation getters read shared state; missing, corrupt or unwritable
+coordination storage fails closed. Unlock cannot overwrite the logout tombstone.
 A failed status check leaves confirmation false even if deletion succeeded.
 Ambiguous cookie-write failures persist a non-secret localStorage warning:
 new online unlocks stay disabled and logout cannot be confirmed. Retrying still

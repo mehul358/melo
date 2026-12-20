@@ -165,7 +165,7 @@ test("UI-controlled Netlify paths resolve from root without a package directory"
   assert.equal(settings.functionsDirectory, "netlify/kids-functions");
 });
 
-test("concurrent unlock-lock-unlock keeps cookie changes in order and only the last intent authorizes", async () => {
+test("an unlock submitted during pending logout cannot restore access", async () => {
   let release;
   const methods = [];
   let posts = 0;
@@ -180,8 +180,10 @@ test("concurrent unlock-lock-unlock keeps cookie changes in order and only the l
   release();
   assert.equal(await oldUnlock, false);
   await locking;
-  assert.equal(await newUnlock, true);
-  assert.deepEqual(methods, ["POST", "DELETE", "GET", "POST"]);
+  assert.equal(await newUnlock, false);
+  assert.deepEqual(methods, ["POST", "DELETE", "GET"]);
+  assert.equal(access.ready, false);
+  assert.equal(await access.unlock(code, true), true); // Fresh intent after confirmed logout.
   assert.equal(access.ready, true);
 });
 

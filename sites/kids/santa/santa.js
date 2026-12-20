@@ -25,6 +25,12 @@ let cookieUncertain = false;
 const access = new OnlineAccess({
   // Serialize Set-Cookie responses across cooperating tabs, not just this tab.
   // Unsupported browsers retain local mode; online unlock fails closed.
+  coordination: {
+    readIntent: () => localStorage.getItem("melo.santa.logout-intent") || "initial",
+    writeIntent: value => localStorage.setItem("melo.santa.logout-intent", value),
+    read: () => JSON.parse(localStorage.getItem("melo.santa.cookie-barrier") || '{"epoch":"initial","phase":"locked"}'),
+    write: state => localStorage.setItem("melo.santa.cookie-barrier", JSON.stringify(state)),
+  },
   markUncertain: () => { try { localStorage.setItem("melo.santa.cookie-uncertain", "1"); } catch { /* In-memory flag below remains conservative. */ } cookieUncertain = true; },
   isUncertain: () => { try { return cookieUncertain || localStorage.getItem("melo.santa.cookie-uncertain") === "1"; } catch { return true; } },
   withCookieLock: task => window.navigator?.locks?.request
@@ -486,6 +492,11 @@ function hangUp(goodbye = true) {
 }
 for (const button of document.querySelectorAll(".hangup")) button.onclick = () => hangUp();
 $("again").onclick = showDialer;
+window.addEventListener("storage", event => {
+  if (["melo.santa.cookie-barrier", "melo.santa.cookie-uncertain", "melo.santa.logout-intent"].includes(event.key)) {
+    if (!access.ready) access.reset("another-tab");
+  }
+});
 window.addEventListener("pagehide", clearCall);
 window.addEventListener("pageshow", event => {
   if (event.persisted) show("welcome");

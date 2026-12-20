@@ -187,3 +187,36 @@ recovery now changes screens silently and does not restart work on restore.
 Final follow-up offline validation: 67 Santa/security/integration tests and
 38 Code Quest tests; five-site validation, isolation audits, combined 94-file
 public build, JavaScript syntax and whitespace checks.
+
+## Queued-unlock follow-up
+
+The 54f3f2e mock reproduction, with notifications absent and two per-tab cookie
+queues sharing a Web Lock, ended with cookie authorized while tab A still
+claimed logout confirmed. Serialization alone did not invalidate queued intent.
+
+Logout now synchronously publishes a separate non-secret logout-intent tombstone
+and shared mutation barrier before awaiting the lock. Unlock captures submission
+state, checks it inside the Web Lock before sending, and checks it again after
+the response. Unlock never writes the logout tombstone, so it cannot overwrite
+a newer logout intent. Unlocks submitted before or during pending logout are
+rejected; a fresh explicit unlock after logout completes can proceed. A rejected
+code releases its own barrier for retry without replacing newer state.
+
+Ready/lock-confirmed getters consult shared state, independent of notification
+delivery. BroadcastChannel and storage events provide prompt UI invalidation;
+missing, corrupt or unwritable storage prevents online unlock and confirmation.
+A successful DELETE plus unauthorized reconciliation is still required, and
+uncertain cookie writes remain blocked as previously documented. No provider
+credential or conversation is stored in the barrier/tombstone.
+
+Regressions cover queued unlocks under absent and delayed notifications, stale
+confirmation after a fresh other-tab unlock, failed coordination, rejected-code
+retry, and the earlier timeout/background/safety cases. The scope remains current
+cooperating same-origin tabs: old code, malicious clients, browser termination,
+storage clearing and cross-device cookie copies need server-side revocation or
+code rotation/expiry. Real browser scheduling and storage behavior require a
+separately authorized check. These client controls are not global logout.
+
+Queued-unlock validation passed 70 Santa/security/integration tests, 38 Code Quest
+tests, five-site validation, isolation audits, 94-file public build, changed-file
+JavaScript syntax checks and whitespace checks.

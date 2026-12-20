@@ -28,7 +28,7 @@ function clock() {
 function response(generation = "generation-A", expiresAt = 1810000) { return Response.json({ authorized: true, generation, expiresAt }); }
 
 async function appHarness() {
-  const time = clock(), nodes = new Map(), speech = [], counters = { inference: 0, microphone: 0, status: 0, locks: 0, speech: 0, prepare: 0, chimes: 0 };
+  const time = clock(), saved = new Map(), nodes = new Map(), speech = [], counters = { inference: 0, microphone: 0, status: 0, locks: 0, speech: 0, prepare: 0, chimes: 0 };
   let statusResult = () => response(), model, locked = false;
   function node(id) {
     if (!nodes.has(id)) nodes.set(id, { id, hidden: false, open: false, value: "", checked: false, textContent: "", dataset: {}, style: { setProperty() {} },
@@ -56,7 +56,7 @@ async function appHarness() {
   const document = { hidden: false, getElementById: node, querySelectorAll: () => [node("cancel"), node("end")], createElement: () => node("created"), createElementNS: () => node("created-svg"), addEventListener(name, callback) { this[name] = callback; } };
   const vm = {
     LocalModel: Model, OnlineAccess: Access, CallLifecycle: Calls, processTurn, Dialogue, cleanName, validName,
-    document, window, localStorage: { getItem: () => "", setItem() {}, removeItem() {} }, Option: class {},
+    document, window, localStorage: { getItem: key => saved.get(key) || "", setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) }, Option: class {},
     AbortController, setTimeout: time.setTimer, clearTimeout: time.clearTimer,
     prepareListening() {}, listen(signal, status) { counters.microphone++; status("listening"); return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })); },
     audio: { voices: () => [], selectVoice() {}, prepareVoice() { counters.prepare++; }, chime() { counters.chimes++; }, stopChimes() {}, hush() {}, mute() {}, speak(text, done) { counters.speech++; if (done) speech.push({ text, done }); } },
@@ -236,14 +236,15 @@ test("a branch without the UI build entrypoint fails instead of falling back to 
 test("cross-tab delayed unlock cannot restore the shared cookie after confirmed logout", async () => {
   const time = clock(); let cookie = false, finishUnlock, queue = Promise.resolve();
   const withCookieLock = task => { const next = queue.catch(() => {}).then(task); queue = next.catch(() => {}); return next; };
-  let a, b;
+  let a, b, barrier = { epoch: "initial", phase: "locked" };
+  const coordination = { read: () => barrier, write: value => { barrier = value; } };
   const fetchImpl = async path => {
     if (path === "/api/santa-session") return new Promise(resolve => { finishUnlock = () => { cookie = true; resolve(response()); }; });
     if (path === "/api/santa-lock") { cookie = false; return Response.json({ authorized: false }); }
     return Response.json({ authorized: cookie });
   };
-  a = new OnlineAccess({ ...time, withCookieLock, fetchImpl, notify: m => b.receive(m) });
-  b = new OnlineAccess({ ...time, withCookieLock, fetchImpl, notify: m => a.receive(m) });
+  a = new OnlineAccess({ ...time, coordination, withCookieLock, fetchImpl, notify: m => b.receive(m) });
+  b = new OnlineAccess({ ...time, coordination, withCookieLock, fetchImpl, notify: m => a.receive(m) });
   const unlocking = b.unlock("synthetic", true); await flush();
   const locking = a.lock(); await flush();
   assert.equal(a.lockConfirmed, false); // cannot claim success ahead of B's cookie response
@@ -296,7 +297,9 @@ test("expiry during distress playback retains terminal guidance and never restar
 test("a timed-out cookie write keeps logout unconfirmed across tabs despite a successful deletion", async () => {
   const time = clock(); let uncertain = false, release, cookie = false, queue = Promise.resolve();
   const withCookieLock = task => { const result = queue.catch(() => {}).then(task); queue = result.catch(() => {}); return result; };
-  const options = { ...time, timeoutMs: 40, withCookieLock, markUncertain: () => { uncertain = true; }, isUncertain: () => uncertain, fetchImpl: async path => {
+  let barrier = { epoch: "initial", phase: "locked" };
+  const coordination = { read: () => barrier, write: value => { barrier = value; } };
+  const options = { ...time, coordination, timeoutMs: 40, withCookieLock, markUncertain: () => { uncertain = true; }, isUncertain: () => uncertain, fetchImpl: async path => {
     if (path === "/api/santa-session") return new Promise(resolve => { release = () => { cookie = true; resolve(response()); }; });
     if (path === "/api/santa-lock") { cookie = false; return Response.json({ authorized: false }); }
     return Response.json({ authorized: cookie });
@@ -337,4 +340,55 @@ test("background recovery never starts speech, voice preparation, chimes or micr
     h.document.hidden = false; h.document.visibilitychange(); await flush();
     assert.equal(h.counters.microphone, before.microphone); assert.equal(h.counters.speech, before.speech);
   }
+});
+
+test("queued unlocks cannot run after logout with absent or delayed notifications", async () => {
+  for (const notifications of ["absent", "delayed"]) {
+    const time = clock(), events = [], messages = []; let state = { epoch: "initial", phase: "locked" }, queue = Promise.resolve(), cookie = false, release;
+    const coordination = { read: () => state, write: value => { state = value; } };
+    const withCookieLock = task => { const next = queue.catch(() => {}).then(task); queue = next.catch(() => {}); return next; };
+    let posts = 0, a, b;
+    const fetchImpl = async path => {
+      if (path === "/api/santa-session") {
+        events.push("POST"); posts++;
+        if (posts === 1) return new Promise(resolve => { release = () => { cookie = true; resolve(response()); }; });
+        cookie = true; return response("replacement");
+      }
+      if (path === "/api/santa-lock") { events.push("DELETE"); cookie = false; return Response.json({ authorized: false }); }
+      events.push("GET"); return Response.json({ authorized: cookie });
+    };
+    const notify = target => message => { if (notifications === "delayed") messages.push(() => target().receive(message)); };
+    a = new OnlineAccess({ ...time, coordination, withCookieLock, fetchImpl, notify: notify(() => b) });
+    b = new OnlineAccess({ ...time, coordination, withCookieLock, fetchImpl, notify: notify(() => a) });
+    const first = a.unlock("synthetic", true); await flush();
+    const queued = b.unlock("synthetic", true); await flush();
+    const second = b.unlock("synthetic", true); await flush();
+    const locking = a.lock(); await flush(); release();
+    assert.equal(await first, false); assert.equal(await queued, false); assert.equal(await second, false);
+    assert.equal(await locking, true); assert.equal(cookie, false); assert.equal(a.lockConfirmed, true);
+    assert.deepEqual(events, ["POST", "DELETE", "GET"]);
+    for (const deliver of messages) deliver();
+    assert.equal(cookie, false); assert.equal(b.ready, false);
+    assert.equal(await b.unlock("fresh explicit intent", true), true);
+    assert.equal(cookie, true); assert.equal(a.lockConfirmed, false, "shared state invalidates stale confirmation without notification");
+  }
+});
+test("missing, corrupt or unwritable shared coordination fails online unlock closed", async () => {
+  for (const coordination of [
+    { read() { throw Error("blocked"); }, write() {} },
+    { read: () => ({ epoch: 123, phase: "locked" }), write() {} },
+    { read: () => ({ epoch: "initial", phase: "locked" }), write() { throw Error("blocked"); } },
+  ]) {
+    let calls = 0; const access = new OnlineAccess({ coordination, fetchImpl: async () => { calls++; return response(); } });
+    assert.equal(await access.unlock("synthetic", true), false); assert.equal(calls, 0); assert.equal(access.ready, false);
+    assert.equal(access.lockConfirmed, false);
+  }
+});
+
+test("a rejected unlock releases its barrier so a fresh explicit retry can succeed", async () => {
+  const time = clock(); let attempts = 0;
+  const access = new OnlineAccess({ ...time, fetchImpl: async () => ++attempts === 1 ? Response.json({ error: "denied" }, { status: 401 }) : response() });
+  assert.equal(await access.unlock("wrong synthetic", true), false);
+  assert.equal(access.ready, false); assert.equal(access.lockConfirmed, false);
+  assert.equal(await access.unlock("fresh synthetic", true), true); assert.equal(access.ready, true);
 });
