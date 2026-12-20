@@ -18,8 +18,9 @@ export function deploymentAllowed(request, context = {}) {
   if (context.deploy?.context === "production") {
     try {
       const site = context.site;
-      if (!site?.url || !/^[a-z0-9-]+$/.test(site.name)) return false;
-      const allowed = new Set(["https://kids.melo.ink", new URL(site.url).origin, `https://${site.name}.netlify.app`]);
+      if (site?.name !== "melo-kids" || !site.url) return false;
+      const allowed = new Set(["https://kids.melo.ink", "https://melo-kids.netlify.app"]);
+      if (!allowed.has(new URL(site.url).origin)) return false;
       if (/^[a-f0-9]+$/.test(context.deploy.id || "")) allowed.add(`https://${context.deploy.id}--${site.name}.netlify.app`);
       return url.protocol === "https:" && allowed.has(url.origin);
     } catch { return false; }

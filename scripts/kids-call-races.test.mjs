@@ -28,8 +28,8 @@ function clock() {
 function response(generation = "generation-A", expiresAt = 1810000) { return Response.json({ authorized: true, generation, expiresAt }); }
 
 async function appHarness() {
-  const time = clock(), nodes = new Map(), speech = [], counters = { inference: 0, microphone: 0, status: 0, locks: 0 };
-  let statusResult = () => response(), model;
+  const time = clock(), nodes = new Map(), speech = [], counters = { inference: 0, microphone: 0, status: 0, locks: 0, speech: 0, prepare: 0, chimes: 0 };
+  let statusResult = () => response(), model, locked = false;
   function node(id) {
     if (!nodes.has(id)) nodes.set(id, { id, hidden: false, open: false, value: "", checked: false, textContent: "", dataset: {}, style: { setProperty() {} },
       classList: { remove() {}, toggle() {} }, setAttribute() {}, replaceChildren() {}, append() {}, focus() {}, select() {},
@@ -44,22 +44,22 @@ async function appHarness() {
   }
   class Access extends OnlineAccess {
     constructor(options) { super({ ...options, ...time, timeoutMs: 40, fetchImpl: async (path) => {
-      if (path === "/api/santa-session") return response();
-      if (path === "/api/santa-lock") { counters.locks++; return Response.json({ authorized: false }); }
-      if (path === "/api/santa-status") { counters.status++; return statusResult(); }
+      if (path === "/api/santa-session") { locked = false; return response(); }
+      if (path === "/api/santa-lock") { counters.locks++; locked = true; return Response.json({ authorized: false }); }
+      if (path === "/api/santa-status") { counters.status++; return locked ? Response.json({ authorized: false }) : statusResult(); }
       throw new Error("Unexpected route");
     } }); }
   }
   class Calls extends CallLifecycle { constructor(options) { super({ ...options, ...time }); } }
   const source = (await readFile(new URL("../sites/kids/santa/santa.js", import.meta.url), "utf8")).replace(/^import[^\n]+\n/gm, "");
-  const window = { speechSynthesis: { addEventListener() {} }, addEventListener() {}, scrollTo() {} };
-  const document = { hidden: false, getElementById: node, querySelectorAll: () => [node("cancel"), node("end")], createElement: () => node("created"), createElementNS: () => node("created-svg"), addEventListener() {} };
+  const window = { navigator: { locks: { request: async (_name, task) => task() } }, speechSynthesis: { addEventListener() {} }, addEventListener() {}, scrollTo() {} };
+  const document = { hidden: false, getElementById: node, querySelectorAll: () => [node("cancel"), node("end")], createElement: () => node("created"), createElementNS: () => node("created-svg"), addEventListener(name, callback) { this[name] = callback; } };
   const vm = {
     LocalModel: Model, OnlineAccess: Access, CallLifecycle: Calls, processTurn, Dialogue, cleanName, validName,
     document, window, localStorage: { getItem: () => "", setItem() {}, removeItem() {} }, Option: class {},
     AbortController, setTimeout: time.setTimer, clearTimeout: time.clearTimer,
     prepareListening() {}, listen(signal, status) { counters.microphone++; status("listening"); return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })); },
-    audio: { voices: () => [], selectVoice() {}, prepareVoice() {}, chime() {}, stopChimes() {}, hush() {}, mute() {}, speak(text, done) { if (done) speech.push({ text, done }); } },
+    audio: { voices: () => [], selectVoice() {}, prepareVoice() { counters.prepare++; }, chime() { counters.chimes++; }, stopChimes() {}, hush() {}, mute() {}, speak(text, done) { counters.speech++; if (done) speech.push({ text, done }); } },
   };
   runInNewContext(source + '\nglobalThis.app = { access, calls, send, call: () => call };', vm);
   return { time, node, speech, counters, model: () => model, setStatus(fn) { statusResult = fn; }, window, document, app: vm.app };
@@ -135,7 +135,7 @@ test("stalled status is aborted and never queues logout; logout failure is retri
   const access = new OnlineAccess({ ...time, timeoutMs: 40, fetchImpl: async (path) => {
     paths.push(path);
     if (path === "/api/santa-session") return response();
-    if (path === "/api/santa-status") return new Promise(() => {});
+    if (path === "/api/santa-status") return deleted ? Response.json({ authorized: false }) : new Promise(() => {});
     deleted++; return Response.json({}, { status: fail ? 503 : 200 });
   } });
   await access.unlock("synthetic", true);
@@ -150,7 +150,7 @@ test("stalled status is aborted and never queues logout; logout failure is retri
 
 test("cookie mutation deadlines release logout after a stalled unlock", async () => {
   const time = clock(); let deletes = 0;
-  const access = new OnlineAccess({ ...time, timeoutMs: 40, fetchImpl: async path => path === "/api/santa-session" ? new Promise(() => {}) : (deletes++, Response.json({})) });
+  const access = new OnlineAccess({ ...time, timeoutMs: 40, fetchImpl: async path => path === "/api/santa-session" ? new Promise(() => {}) : path === "/api/santa-status" ? Response.json({ authorized: false }) : (deletes++, Response.json({})) });
   const unlocking = access.unlock("synthetic", true); await flush();
   const locking = access.lock(); await flush(); assert.equal(deletes, 0);
   time.advance(40); await flush();
@@ -229,4 +229,112 @@ test("a branch without the UI build entrypoint fails instead of falling back to 
   const dir = await mkdtemp(join(tmpdir(), "kids-old-branch-")); t.after(() => rm(dir, { recursive: true, force: true }));
   const result = spawnSync(process.execPath, [join(dir, "scripts/build-kids.mjs")], { cwd: dir, encoding: "utf8" });
   assert.notEqual(result.status, 0);
+});
+
+// A shared cookie jar and origin-wide mutex model the browser applying Set-Cookie
+// before fetch resolves; a per-tab promise queue cannot pass this regression.
+test("cross-tab delayed unlock cannot restore the shared cookie after confirmed logout", async () => {
+  const time = clock(); let cookie = false, finishUnlock, queue = Promise.resolve();
+  const withCookieLock = task => { const next = queue.catch(() => {}).then(task); queue = next.catch(() => {}); return next; };
+  let a, b;
+  const fetchImpl = async path => {
+    if (path === "/api/santa-session") return new Promise(resolve => { finishUnlock = () => { cookie = true; resolve(response()); }; });
+    if (path === "/api/santa-lock") { cookie = false; return Response.json({ authorized: false }); }
+    return Response.json({ authorized: cookie });
+  };
+  a = new OnlineAccess({ ...time, withCookieLock, fetchImpl, notify: m => b.receive(m) });
+  b = new OnlineAccess({ ...time, withCookieLock, fetchImpl, notify: m => a.receive(m) });
+  const unlocking = b.unlock("synthetic", true); await flush();
+  const locking = a.lock(); await flush();
+  assert.equal(a.lockConfirmed, false); // cannot claim success ahead of B's cookie response
+  finishUnlock();
+  assert.equal(await unlocking, false); assert.equal(await locking, true);
+  assert.equal(cookie, false); assert.equal(a.lockConfirmed, true); assert.equal(b.ready, false);
+  a.receive({ kind: "santa-session-changed", action: "unlock", generation: "later" });
+  assert.equal(a.lockConfirmed, false);
+});
+
+async function unlockedHarness() {
+  const h = await harness(); h.node("access-code").value = "synthetic-access"; h.node("online-consent").checked = true;
+  await h.node("access-form").onsubmit({ preventDefault() {} }); return h;
+}
+test("hide/restore while ringing recovers dialer without stranded timers", async () => {
+  const h = await unlockedHarness(); await h.node("dial").onclick();
+  h.document.hidden = true; h.document.visibilitychange();
+  h.document.hidden = false; h.document.visibilitychange();
+  h.time.advance(5000); await flush();
+  assert.equal(h.app.calls.pending, null); assert.equal(h.app.call(), null);
+  assert.equal(h.node("dialer").hidden, false); assert.equal(h.counters.inference, 0);
+});
+test("hide during waiting authorization aborts transcript and recovers UI", async () => {
+  const h = await unlockedHarness(); await h.node("dial").onclick(); h.time.advance(2350); await flush();
+  let finish; h.setStatus(() => new Promise(resolve => { finish = () => resolve(response()); }));
+  const before = h.counters.inference, sending = h.app.send("I like snow"); await flush();
+  h.document.hidden = true; h.document.visibilitychange(); finish(); await sending;
+  h.document.hidden = false; h.document.visibilitychange();
+  assert.equal(h.counters.inference, before); assert.equal(h.app.call(), null); assert.equal(h.node("dialer").hidden, false);
+});
+test("hide during inference invalidates late completion and avoids stuck thinking", async () => {
+  const h = await unlockedHarness(); await h.node("dial").onclick(); h.time.advance(2350); await flush();
+  let finish; h.model().respond = () => new Promise(resolve => { finish = resolve; });
+  const sending = h.app.send("More snow please"); await flush();
+  h.document.hidden = true; h.document.visibilitychange(); finish("Late reply"); await sending;
+  h.document.hidden = false; h.document.visibilitychange();
+  assert.equal(h.app.call(), null); assert.equal(h.node("dialer").hidden, false);
+  assert.ok(!h.speech.some(item => item.text === "Late reply"));
+});
+test("expiry during distress playback retains terminal guidance and never restarts mic", async () => {
+  const h = await unlockedHarness(); await h.node("dial").onclick(); h.time.advance(2350); await flush();
+  await h.app.send("I am scared"); const speech = h.speech.at(-1), before = { ...h.counters };
+  h.time.advance(1800000); speech.done(); await flush();
+  assert.equal(h.app.call(), null); assert.equal(h.node("online-consent").checked, false);
+  assert.equal(h.node("farewell").textContent, speech.text); assert.match(speech.text, /grown-up/);
+  assert.equal(h.node("goodbye").hidden, false); assert.equal(h.counters.microphone, before.microphone);
+  assert.equal(h.counters.inference, before.inference);
+});
+
+test("a timed-out cookie write keeps logout unconfirmed across tabs despite a successful deletion", async () => {
+  const time = clock(); let uncertain = false, release, cookie = false, queue = Promise.resolve();
+  const withCookieLock = task => { const result = queue.catch(() => {}).then(task); queue = result.catch(() => {}); return result; };
+  const options = { ...time, timeoutMs: 40, withCookieLock, markUncertain: () => { uncertain = true; }, isUncertain: () => uncertain, fetchImpl: async path => {
+    if (path === "/api/santa-session") return new Promise(resolve => { release = () => { cookie = true; resolve(response()); }; });
+    if (path === "/api/santa-lock") { cookie = false; return Response.json({ authorized: false }); }
+    return Response.json({ authorized: cookie });
+  } };
+  const a = new OnlineAccess(options), b = new OnlineAccess(options);
+  const unlocking = b.unlock("synthetic", true); await flush(); time.advance(40); await flush();
+  assert.equal(await unlocking, false); assert.equal(uncertain, true);
+  assert.equal(await a.lock(), false); assert.equal(cookie, false); assert.equal(a.lockConfirmed, false);
+  release(); await flush(); // Deliberately model a network stack that ignores abort.
+  assert.equal(cookie, true); assert.equal(a.lockConfirmed, false);
+  assert.equal(await a.unlock("synthetic", true), false);
+});
+test("online unlock without tab coordination fails closed before a cookie request", async () => {
+  let calls = 0;
+  const access = new OnlineAccess({ withCookieLock: () => Promise.reject(new Error("unsupported")), fetchImpl: async () => { calls++; return response(); } });
+  await assert.rejects(access.unlock("synthetic", true), /unsupported/);
+  assert.equal(calls, 0); assert.equal(access.ready, false);
+});
+
+test("background recovery never starts speech, voice preparation, chimes or microphone work", async () => {
+  for (const stage of ["ringing", "authorization", "inference", "distress"]) {
+    const h = await unlockedHarness(); await h.node("dial").onclick();
+    let pending, finish;
+    if (stage !== "ringing") { h.time.advance(2350); await flush(); }
+    if (stage === "authorization") {
+      h.setStatus(() => new Promise(resolve => { finish = () => resolve(response()); }));
+      pending = h.app.send("I like snow"); await flush();
+    }
+    if (stage === "inference") {
+      h.model().respond = () => new Promise(resolve => { finish = () => resolve("Late snow"); });
+      pending = h.app.send("I like snow"); await flush();
+    }
+    if (stage === "distress") await h.app.send("I am scared");
+    const before = { ...h.counters };
+    h.document.hidden = true; h.document.visibilitychange();
+    finish?.(); await pending; h.time.advance(5000); await flush();
+    for (const key of ["speech", "prepare", "chimes", "microphone"]) assert.equal(h.counters[key], before[key], stage + ": " + key);
+    h.document.hidden = false; h.document.visibilitychange(); await flush();
+    assert.equal(h.counters.microphone, before.microphone); assert.equal(h.counters.speech, before.speech);
+  }
 });

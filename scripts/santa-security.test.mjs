@@ -171,6 +171,9 @@ test("preview and branch gates never call credential getters, including spoofed 
   const production = { deploy: { context: "production", id: "abc123" }, site: { name: "melo-kids", url: "https://melo-kids.netlify.app" } };
   for (const url of ["https://kids.melo.ink", "https://melo-kids.netlify.app", "https://abc123--melo-kids.netlify.app"]) assert.equal(deploymentAllowed(new Request(url), production), true);
   for (const url of ["https://evil.netlify.app", "https://kids.melo.ink.evil.example", "http://kids.melo.ink", "http://localhost:8888"]) assert.equal(deploymentAllowed(new Request(url), production), false);
+  const other = { ...production, site: { name: "melo-tools", url: "https://tools.melo.ink" } };
+  for (const host of ["https://tools.melo.ink", "https://melo-tools.netlify.app", "https://kids.melo.ink"]) assert.equal(deploymentAllowed(new Request(host), other), false);
+  assert.equal(deploymentAllowed(new Request("https://evil.example"), { ...production, site: { name: "melo-kids", url: "https://evil.example" } }), false);
   assert.equal(deploymentAllowed(new Request("http://localhost:8888")), false);
   assert.equal(deploymentAllowed(new Request("http://localhost:8888"), { localDevelopment: true, ip: "127.0.0.1" }), true);
   assert.equal(deploymentAllowed(new Request("http://localhost:8888"), { localDevelopment: true, ip: "203.0.113.1" }), false);

@@ -139,3 +139,51 @@ variables or open request/conversation logs. A build version alone does not prov
 the functions runtime. If metadata does not expose it, record it as unverified
 rather than invoking inference or adding a public diagnostics endpoint. Existing
 deploys do not change when variables are saved.
+
+## Follow-up timing and identity review
+
+Cookie mutations now share a named origin-wide Web Lock across cooperating tabs.
+The lock covers the complete response/body, and logout performs a bounded status
+reconciliation inside that lock before claiming success. Cross-tab replacement
+invalidates the previous logout confirmation. Online unlock fails closed without
+Web Locks; local mode remains available. BroadcastChannel remains supplemental.
+If a cookie mutation times out or has an ambiguous network failure, a non-secret
+boolean warning is persisted in localStorage and shared across tabs; logout
+continues attempting deletion but cannot claim confirmation, and new online
+unlocks stay disabled. This deliberately favors honest failure over recovery
+that could race an unobserved Set-Cookie. Owner recovery requires revoking old
+sessions (access-code rotation or waiting out expiry), closing pending tabs, and
+then clearing this origin's site data; do not clear the warning while an old
+response may still arrive. Storage unavailable also fails online unlock closed.
+No credentials or conversations are stored in this marker.
+
+Backgrounding invalidates authorization waits, ring timers and active inference,
+stops speech/mic, and returns to the dialer instead of resuming a stale call.
+Terminal safety guidance survives expiry/invalidation during playback, with no
+mic restart. Tests model all three reported backgrounding cases, shared delayed
+Set-Cookie across tabs, a network stack ignoring abort after timeout, and expiry
+during distress playback.
+
+Production inference now additionally requires trusted context.site.name exactly
+`melo-kids`, context.site.url at kids.melo.ink or melo-kids.netlify.app, and the
+existing exact request-host/deploy-context checks. Another project's matching
+metadata is rejected before credentials. The name is pinned to the user-reported
+project; verify exact platform metadata in an authorized preview before release.
+A project rename fails closed and requires a reviewed update. A platform site-ID
+pin would survive renames better but the verified non-secret ID is unavailable;
+no new setting or guessed ID is introduced. Preview inference stays disabled.
+
+These controls coordinate current, cooperating tabs only. Old-version tabs,
+malicious clients, abrupt browser termination or a copied cookie on another
+device cannot be globally revoked by stateless DELETE. A background abort cannot
+retract already accepted provider work. Real browser cookie timing, coordination
+support, and Netlify metadata/enforcement still require authorized validation.
+No claim of durable distributed revocation or quota enforcement is made.
+
+The silent-background regression counts every audio.speak invocation, including
+callback-free dialer prompts, plus voice preparation, chimes and microphone
+starts across ringing, waiting authorization, inference and distress. Background
+recovery now changes screens silently and does not restart work on restore.
+Final follow-up offline validation: 67 Santa/security/integration tests and
+38 Code Quest tests; five-site validation, isolation audits, combined 94-file
+public build, JavaScript syntax and whitespace checks.

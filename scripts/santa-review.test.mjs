@@ -92,7 +92,7 @@ test("a late unlock cannot undo a newer lock or restore stale authorization", as
   let resolveUnlock, invalidations = 0;
   const methods = [];
   const access = new OnlineAccess({ now: () => time, invalidate: () => invalidations++, fetchImpl: async (url, init) => {
-    methods.push(init.method);
+    methods.push(init.method || "GET");
     if (init.method === "POST") return new Promise(resolve => { resolveUnlock = () => resolve(Response.json({ authorized: true, generation: "review-session", expiresAt: time + 1000 })); });
     return Response.json({ authorized: false });
   } });
@@ -104,16 +104,17 @@ test("a late unlock cannot undo a newer lock or restore stale authorization", as
   resolveUnlock();
   assert.equal(await unlocking, false);
   assert.equal(await locked, true);
-  assert.deepEqual(methods, ["POST", "DELETE"]);
+  assert.deepEqual(methods, ["POST", "DELETE", "GET"]);
   assert.equal(access.ready, false);
 });
 
 test("consent and expiry are required; stale status cannot undo lock", async () => {
-  let now = time, calls = 0, status;
+  let now = time, calls = 0, status, deleted = false;
   const access = new OnlineAccess({ now: () => now, fetchImpl: async (url, init) => {
     calls++;
     if (init.method === "POST") return Response.json({ authorized: true, generation: "review-session", expiresAt: time + 1000 });
-    if (init.method === "DELETE") return Response.json({ authorized: false });
+    if (init.method === "DELETE") { deleted = true; return Response.json({ authorized: false }); }
+    if (deleted) return Response.json({ authorized: false });
     return new Promise(resolve => { status = () => resolve(Response.json({ authorized: true, generation: "review-session", expiresAt: time + 1000 })); });
   } });
   assert.equal(await access.unlock(code, false), false);
@@ -169,7 +170,7 @@ test("concurrent unlock-lock-unlock keeps cookie changes in order and only the l
   const methods = [];
   let posts = 0;
   const access = new OnlineAccess({ now: () => time, fetchImpl: async (url, init) => {
-    methods.push(init.method);
+    methods.push(init.method || "GET");
     if (init.method === "POST" && ++posts === 1) return new Promise(resolve => { release = () => resolve(Response.json({ authorized: true, generation: "review-session", expiresAt: time + 1000 })); });
     return Response.json({ authorized: init.method === "POST", generation: "review-session", expiresAt: time + 1000 });
   } });
@@ -180,7 +181,7 @@ test("concurrent unlock-lock-unlock keeps cookie changes in order and only the l
   assert.equal(await oldUnlock, false);
   await locking;
   assert.equal(await newUnlock, true);
-  assert.deepEqual(methods, ["POST", "DELETE", "POST"]);
+  assert.deepEqual(methods, ["POST", "DELETE", "GET", "POST"]);
   assert.equal(access.ready, true);
 });
 

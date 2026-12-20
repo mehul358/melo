@@ -2,8 +2,8 @@
 // Bind it to the server generation; never adopt another tab's replacement.
 export class OnlineAccess {
   constructor({ fetchImpl = fetch, now = Date.now, invalidate = () => {}, notify = () => {},
-    setTimer = setTimeout, clearTimer = clearTimeout, timeoutMs = 4000 } = {}) {
-    Object.assign(this, { fetch: fetchImpl, now, invalidate, notify, setTimer, clearTimer, timeoutMs });
+    setTimer = setTimeout, clearTimer = clearTimeout, timeoutMs = 4000, withCookieLock = task => task(), markUncertain = () => {}, isUncertain = () => false } = {}) {
+    Object.assign(this, { fetch: fetchImpl, now, invalidate, notify, setTimer, clearTimer, timeoutMs, withCookieLock, markUncertain, isUncertain });
     this.authorized = this.consented = false; this.expiresAt = 0; this.generation = "";
     this.epoch = 0; this.cookies = Promise.resolve(); this.lockConfirmed = true;
   }
@@ -18,10 +18,15 @@ export class OnlineAccess {
   }
   announce(message) { try { this.notify(message); } catch { /* Status generation checks remain authoritative. */ } }
   receive(message) {
+    if (message?.kind === "santa-session-changed" && ["unlock", "uncertain"].includes(message.action)) {
+      this.lockConfirmed = false;
+      if (message.action === "uncertain") this.markUncertain();
+      if (!this.consented && this.unlockEpoch == null) this.invalidate("another-tab");
+    }
     if (message?.kind === "santa-session-changed" && (this.consented || this.unlockEpoch !== null && this.unlockEpoch !== undefined) && (message.action === "lock" || message.generation !== this.generation)) this.reset("another-tab");
   }
   enqueueCookie(task) {
-    const next = this.cookies.catch(() => {}).then(task);
+    const next = this.cookies.catch(() => {}).then(() => this.withCookieLock(task));
     this.cookies = next.catch(() => {});
     return next;
   }
@@ -41,6 +46,14 @@ export class OnlineAccess {
         return { ok: response.ok, data: await response.json() };
       })();
       return await Promise.race([work, cancelled]);
+    } catch (error) {
+      if (init.method === "POST" || init.method === "DELETE") {
+        // An abort/deadline cannot prove whether the browser accepted Set-Cookie.
+        // Persist a conservative origin-wide warning; never claim logout success.
+        this.markUncertain(); this.lockConfirmed = false;
+        this.announce({ kind: "santa-session-changed", action: "uncertain" });
+      }
+      throw error;
     } finally {
       this.clearTimer(timer);
       externalSignal?.removeEventListener("abort", abort);
@@ -72,7 +85,7 @@ export class OnlineAccess {
     const epoch = this.reset("unlock");
     this.unlockEpoch = epoch;
     return this.enqueueCookie(async () => {
-      if (epoch !== this.epoch || consent !== true) return false;
+      if (epoch !== this.epoch || consent !== true || this.isUncertain()) return false;
       try {
         const { ok, data } = await this.request("/api/santa-session", { method: "POST", headers: { "Content-Type": "application/json", "X-Santa-Request": "1" }, body: JSON.stringify({ code, consent: true }) });
         if (epoch !== this.epoch) return false;
@@ -94,8 +107,11 @@ export class OnlineAccess {
     return this.enqueueCookie(async () => {
       try {
         const { ok } = await this.request("/api/santa-lock", { method: "DELETE", headers: { "X-Santa-Request": "1" } });
-        this.lockConfirmed = ok;
-        return ok;
+        // Reconcile while holding the origin-wide cookie mutation lock.
+        const status = ok && await this.request("/api/santa-status", {});
+        const confirmed = !!(status && status.ok && status.data.authorized === false && !this.isUncertain());
+        this.lockConfirmed = confirmed;
+        return confirmed;
       } catch { this.lockConfirmed = false; return false; }
     });
   }

@@ -21,11 +21,23 @@ let muted = false;
 const calls = new CallLifecycle({ allowed: attempt => attempt.mode === model.mode && !document.hidden });
 let sessionChannel;
 let accessNoticeEpoch = 0;
-const access = new OnlineAccess({ notify: message => sessionChannel?.postMessage(message), invalidate: reason => {
+let cookieUncertain = false;
+const access = new OnlineAccess({
+  // Serialize Set-Cookie responses across cooperating tabs, not just this tab.
+  // Unsupported browsers retain local mode; online unlock fails closed.
+  markUncertain: () => { try { localStorage.setItem("melo.santa.cookie-uncertain", "1"); } catch { /* In-memory flag below remains conservative. */ } cookieUncertain = true; },
+  isUncertain: () => { try { return cookieUncertain || localStorage.getItem("melo.santa.cookie-uncertain") === "1"; } catch { return true; } },
+  withCookieLock: task => window.navigator?.locks?.request
+    ? window.navigator.locks.request("melo-santa-cookie-mutations-v1", task)
+    : Promise.reject(new Error("Online access requires browser tab coordination. Use local mode.")),
+  notify: message => sessionChannel?.postMessage(message), invalidate: reason => {
   $("online-consent").checked = false;
+  const safetyReply = call?.safetyTerminal && call.safetyReply;
   const active = !!call || screen === "calling" || screen === "live";
   clearCall();
   model.cancel();
+  if (safetyReply) { finishSafety(safetyReply); return; }
+  if (!active && reason === "another-tab") $("access-notice").textContent = "Another tab changed online access. Logout is no longer confirmed; retry Lock online calls.";
   if (active) {
     showDialer();
     if (["expired", "status-unavailable", "session-changed", "another-tab"].includes(reason)) {
@@ -114,9 +126,10 @@ window.speechSynthesis?.addEventListener?.("voiceschanged", listVoices);
 $("voices").onchange = () => {
   save("voice", $("voices").value);
   audio.selectVoice($("voices").value);
-  if (call || screen === "dialer") audio.prepareVoice();
+  if (!document.hidden && (call || screen === "dialer")) audio.prepareVoice();
 };
 $("sample").onclick = () => {
+  if (document.hidden) return;
   if (muted) toggleSound();
   $("sample-note").textContent = "Playing sample…";
   audio.speak("Ho, ho, ho! Merry Christmas, my little friend!", error => {
@@ -163,7 +176,7 @@ $("access-form").onsubmit = async event => {
   try {
     const authorized = await access.unlock(code, consent);
     if (epoch !== accessNoticeEpoch) return;
-    $("access-notice").textContent = authorized ? "Online calls unlocked for 30 minutes. Start a new call." : "Couldn’t unlock online calls. Check the code and consent choice.";
+    $("access-notice").textContent = authorized ? "Online calls unlocked for 30 minutes. Start a new call." : "Couldn’t unlock online calls. Check the code, consent choice and browser tab-coordination support. If cookie state is uncertain, online access stays disabled until the site owner resolves it.";
   } catch { if (epoch !== accessNoticeEpoch) return; $("access-notice").textContent = "Couldn’t unlock online calls. Please try again."; }
 };
 $("lock-online").onclick = async () => {
@@ -175,7 +188,7 @@ $("lock-online").onclick = async () => {
   try {
     const locked = await locking;
     if (epoch !== accessNoticeEpoch) return;
-    $("access-notice").textContent = locked ? "Online calls locked." : "Online calls stopped. Server logout is unconfirmed; the cookie may remain valid. Retry Lock online calls. Closing the browser may not clear it.";
+    $("access-notice").textContent = locked ? "Online calls locked." : access.isUncertain() ? "Online calls stopped. A cookie request had an uncertain outcome. Logout cannot be confirmed; ask the site owner to revoke access and recover browser site data. Retrying Lock still attempts cookie deletion." : "Online calls stopped. Server logout is unconfirmed; the cookie may remain valid. Retry Lock online calls. Closing the browser may not clear it.";
   } catch { if (epoch !== accessNoticeEpoch) return; $("access-notice").textContent = "Online calls stopped. Server logout is unconfirmed; the cookie may remain valid. Retry Lock online calls. Closing the browser may not clear it."; }
 };
 $("parents").onclick = $("mode").onclick = openSettings;
@@ -192,7 +205,7 @@ function toggleSound() {
   $("sound").querySelector("use").setAttribute("href", muted ? "#muted" : "#volume");
   $("dial").querySelector("span").textContent = muted ? "Call with sound" : "Call Santa";
   if (muted) pause();
-  else {
+  else if (!document.hidden) {
     audio.prepareVoice();
     if (call) resume();
     else audio.chime([4, 7]);
@@ -243,6 +256,7 @@ function stopMic() {
 }
 
 async function hear(naming) {
+  if (document.hidden) return;
   const active = call;
   if (!naming && (!call || call.thinking || paused())) return;
   stopMic();
@@ -312,6 +326,7 @@ function showDialer() {
   digits = "";
   updateDisplay();
   show("dialer");
+  if (document.hidden) return;
   audio.prepareVoice();
   audio.chime([0, 4, 7]);
   audio.speak("Tap the green button to call Santa!");
@@ -467,7 +482,7 @@ function hangUp(goodbye = true) {
   if (cancelled) return showDialer();
   show("goodbye");
   $("farewell").textContent = "Thanks for calling, " + (currentName || "friend") + "!";
-  if (goodbye) audio.speak("Merry Christmas! Thanks for calling!");
+  if (goodbye && !document.hidden) audio.speak("Merry Christmas! Thanks for calling!");
 }
 for (const button of document.querySelectorAll(".hangup")) button.onclick = () => hangUp();
 $("again").onclick = showDialer;
@@ -476,8 +491,13 @@ window.addEventListener("pageshow", event => {
   if (event.persisted) show("welcome");
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) pause();
-  else resume();
+  if (document.hidden) {
+    const safetyReply = call?.safetyTerminal && call.safetyReply;
+    const active = !!call || !!calls.pending || screen === "calling";
+    clearCall();
+    if (safetyReply) finishSafety(safetyReply);
+    else if (active) showDialer();
+  } else resume();
 });
 
 for (let i = 0; i < 42; i++) {
