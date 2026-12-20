@@ -56,11 +56,11 @@ inference on the device, while browser speech services may still process
 speech online. The local-model control prefers the browser's built-in AI when
 available; otherwise it offers a roughly 353 MB Qwen download plus runtime
 assets. A separate Whisper speech fallback may download about 65 MB more (the
-UI estimate). **Use online AI** cancels local setup/inference and removes Melo's
-Qwen cache; it does not remove browser-managed models or Whisper caches and does
-not grant online consent. **Forget saved name** clears the nickname, not models
-or all preferences. The voice menu and sample use installed English browser
-voices; a Santa-like voice is device-dependent. AI can make mistakes: play
+UI estimate). **Use online AI** cancels local setup/inference and attempts to
+remove Melo's Qwen cache; deletion failures are silently ignored. It does not
+remove browser-managed models or Whisper caches or grant online consent. **Forget saved name** clears the nickname, not models
+or all preferences. The voice menu and sample use browser-provided English voices, which may
+be remote; a Santa-like voice is device-dependent. AI can make mistakes: play
 together and avoid private details. Backgrounding ends pending/active calls
 silently; terminal distress guidance remains visible.
 

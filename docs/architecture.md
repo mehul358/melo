@@ -160,7 +160,8 @@ limits and browser support can prevent local operation.
 
 **Use online AI** (or **Cancel & use online AI** during setup) aborts local work,
 exits the Qwen engine and attempts to delete that Qwen cache. Cache deletion is
-best effort; it does not uninstall the browser's built-in model or remove
+attempted, but failures are silently ignored and the UI does not confirm removal.
+It does not uninstall the browser's built-in model or remove
 Whisper/library-managed caches. Use browser model/site-data controls for those.
 Switching modes clears conversation state and requires fresh online consent;
 choosing remote mode alone does not authorize requests. **Forget saved name**
@@ -169,8 +170,9 @@ removes only the nickname, not models, the voice choice or all preferences.
 #### Listening fallback and browser voices
 
 `voice/listen.js` prefers Web Speech recognition in English (en-US). If it is
-absent, or fails to start with a service error, listening falls back to a local
-worker; microphone denial/capture failure is reported rather than bypassed.
+absent or encounters a supported speech-service failure, including after
+recognition has started, listening falls back to a local worker. Microphone
+denial/capture failure is reported rather than bypassed.
 When native recognition is absent, dial preparation may preload the fallback.
 It requires getUserMedia and AudioWorklet, captures audio locally and resamples
 to 16 kHz for `onnx-community/whisper-tiny.en` q8 via Transformers.js 3.7.6 and
@@ -181,8 +183,9 @@ access. Local fallback audio stays on-device in this code; browser recognition
 can instead send audio to its vendor. No Melo audio recording is persisted.
 
 Active TTS is `sound.js`, using SpeechSynthesisUtterance for the exact reply at
-pitch 0.74 and rate 0.86. The Grown-ups menu lists English browser voices and
-refreshes on `voiceschanged`; its choice is saved by voice name. Automatic
+pitch 0.74 and rate 0.86. The Grown-ups menu lists browser-provided English voices,
+which may be remote, and refreshes on `voiceschanged`; its choice is saved by
+voice name. Automatic
 selection prefers familiar masculine/grandpa names and gives smaller bonuses
 to local and enhanced voices. If the saved voice is absent, automatic selection
 is used. **Play voice sample** tests the current choice. Availability and Santa
