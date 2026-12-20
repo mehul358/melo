@@ -220,3 +220,52 @@ separately authorized check. These client controls are not global logout.
 Queued-unlock validation passed 70 Santa/security/integration tests, 38 Code Quest
 tests, five-site validation, isolation audits, 94-file public build, changed-file
 JavaScript syntax checks and whitespace checks.
+
+## Pending mutation, acquisition deadline and browser receiver follow-up
+
+Unlock must persist and read back a separate non-secret pending-mutation marker
+before sending POST. Only a fully returned/parsed response permits clearing its
+marker while the mutation lock is held. Abort, timeout or ambiguous network/body
+failure leaves it intact. A new tab can therefore detect uncertainty even with
+BroadcastChannel absent and warning-key writes failing. Reads that work while
+writes throw or silently discard data do not permit unlock. Deletion attempts
+remain available, but unavailable coordination or pending markers prevent a
+claim of certainty. Do not clear the marker while an old request may settle.
+
+Both logout coordination records are attempted independently. Each can express
+pending logout: the intent tombstone is prefixed locking, and the mutation
+barrier has phase locking. If either write fails, logout remains unconfirmed;
+the surviving record blocks unlocks submitted during logout even if warning
+writes and notifications also fail. Successful reconciliation transitions both
+records to locked; partial completion never grants access.
+
+The cookie queue and Web Lock acquisition have a four-second deadline separate
+from request/body deadlines. The native lock request receives an AbortSignal; a
+late grant is identity-guarded and cannot start an obsolete mutation. On failed
+acquisition, logout attempts a separately bounded DELETE without the lock and
+reports unconfirmed even if deletion succeeds. UI state changes synchronously
+to pending/unconfirmed rather than leaving an unlocked message visible. Manual
+Lock retains terminal distress guidance after synchronous call invalidation.
+
+Window fetch/setTimeout/clearTimeout defaults now preserve the browser-global
+receiver in OnlineAccess and CallLifecycle, including injected native functions.
+The installed-Chrome test serves the actual source with synthetic localhost
+responses and exercises native defaults, explicit native API inputs, request
+timeouts, dial timers/cancel, native held-Web-Lock acquisition deadlines, fallback
+delete and actual unlock/logout form handlers. It does not inject corrected
+bindings. Chrome runs headless with a disposable profile, mock keychain and basic
+password store; external traffic is denied by a local proxy/DNS rules. The test
+cleans up its browser/server/profile and installs nothing. No user keychain or
+system settings were changed. CI skips this browser check only when no installed
+Chrome/Chromium is found; such a skip is not browser verification.
+
+Offline validation passed 78 Santa/security/integration/browser tests and 38
+Code Quest tests, five-site validation, isolation audits, syntax/whitespace
+checks, and the 94-file build. Real microphone/speech, browser hidden-tab timing,
+production Netlify enforcement and real late-cookie-after-abort behavior remain
+unverified. The independent header-before-delayed-body diagnostic of 50e793e
+used injected bindings and is not a candidate pass. Its observation that Chrome
+retained a cookie after abort supports retaining the conservative uncertainty
+safeguard; synthetic mocks also deliberately model ignored aborts. These controls
+remain for cooperating current same-origin tabs, not cross-device revocation or
+a durable shared quota. Gemini child-use eligibility remains a release blocker.

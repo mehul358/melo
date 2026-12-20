@@ -27,8 +27,8 @@ function clock() {
 }
 function response(generation = "generation-A", expiresAt = 1810000) { return Response.json({ authorized: true, generation, expiresAt }); }
 
-async function appHarness() {
-  const time = clock(), saved = new Map(), nodes = new Map(), speech = [], counters = { inference: 0, microphone: 0, status: 0, locks: 0, speech: 0, prepare: 0, chimes: 0 };
+async function appHarness(config = {}) {
+  const time = config.time || clock(), saved = config.saved || new Map(), nodes = new Map(), speech = [], counters = { inference: 0, microphone: 0, status: 0, locks: 0, speech: 0, prepare: 0, chimes: 0 };
   let statusResult = () => response(), model, locked = false;
   function node(id) {
     if (!nodes.has(id)) nodes.set(id, { id, hidden: false, open: false, value: "", checked: false, textContent: "", dataset: {}, style: { setProperty() {} },
@@ -43,7 +43,8 @@ async function appHarness() {
     async respond() { counters.inference++; return "Snowflakes sparkle beside my sleigh!"; }
   }
   class Access extends OnlineAccess {
-    constructor(options) { super({ ...options, ...time, timeoutMs: 40, fetchImpl: async (path) => {
+    constructor(options) { super({ ...options, ...time, timeoutMs: 40, fetchImpl: async (path, init) => {
+      if (config.fetchImpl) return config.fetchImpl(path, init);
       if (path === "/api/santa-session") { locked = false; return response(); }
       if (path === "/api/santa-lock") { counters.locks++; locked = true; return Response.json({ authorized: false }); }
       if (path === "/api/santa-status") { counters.status++; return locked ? Response.json({ authorized: false }) : statusResult(); }
@@ -52,11 +53,11 @@ async function appHarness() {
   }
   class Calls extends CallLifecycle { constructor(options) { super({ ...options, ...time }); } }
   const source = (await readFile(new URL("../sites/kids/santa/santa.js", import.meta.url), "utf8")).replace(/^import[^\n]+\n/gm, "");
-  const window = { navigator: { locks: { request: async (_name, task) => task() } }, speechSynthesis: { addEventListener() {} }, addEventListener() {}, scrollTo() {} };
+  const window = { navigator: { locks: { request: (...args) => config.lockRequest ? config.lockRequest(...args) : args.at(-1)() } }, speechSynthesis: { addEventListener() {} }, addEventListener() {}, scrollTo() {} };
   const document = { hidden: false, getElementById: node, querySelectorAll: () => [node("cancel"), node("end")], createElement: () => node("created"), createElementNS: () => node("created-svg"), addEventListener(name, callback) { this[name] = callback; } };
   const vm = {
     LocalModel: Model, OnlineAccess: Access, CallLifecycle: Calls, processTurn, Dialogue, cleanName, validName,
-    document, window, localStorage: { getItem: key => saved.get(key) || "", setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) }, Option: class {},
+    document, window, localStorage: { getItem: key => saved.get(key) || "", setItem: (key, value) => { if (config.failWrite?.(key, value)) throw new Error("storage write blocked"); saved.set(key, value); }, removeItem: key => saved.delete(key) }, Option: class {},
     AbortController, setTimeout: time.setTimer, clearTimeout: time.clearTimer,
     prepareListening() {}, listen(signal, status) { counters.microphone++; status("listening"); return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })); },
     audio: { voices: () => [], selectVoice() {}, prepareVoice() { counters.prepare++; }, chime() { counters.chimes++; }, stopChimes() {}, hush() {}, mute() {}, speak(text, done) { counters.speech++; if (done) speech.push({ text, done }); } },
@@ -154,7 +155,7 @@ test("cookie mutation deadlines release logout after a stalled unlock", async ()
   const unlocking = access.unlock("synthetic", true); await flush();
   const locking = access.lock(); await flush(); assert.equal(deletes, 0);
   time.advance(40); await flush();
-  assert.equal(await unlocking, false); assert.equal(await locking, true); assert.equal(deletes, 1);
+  assert.equal(await unlocking, false); assert.equal(await locking, false); assert.equal(access.lockConfirmed, false); assert.equal(deletes, 1);
 });
 
 test("session generations cannot be adopted across tabs, and notifications cancel active access", async () => {
@@ -391,4 +392,93 @@ test("a rejected unlock releases its barrier so a fresh explicit retry can succe
   assert.equal(await access.unlock("wrong synthetic", true), false);
   assert.equal(access.ready, false); assert.equal(access.lockConfirmed, false);
   assert.equal(await access.unlock("fresh synthetic", true), true); assert.equal(access.ready, true);
+});
+
+test("unlock requires persistent pending-marker writes even when reads and barrier writes work", async () => {
+  for (const failWrite of [() => true, key => key === "melo.santa.cookie-pending"]) {
+    let posts = 0, deletes = 0;
+    const h = await harness({ failWrite, fetchImpl: async path => {
+      if (path === "/api/santa-session") { posts++; return response(); }
+      if (path === "/api/santa-lock") { deletes++; return Response.json({ authorized: false }); }
+      return Response.json({ authorized: false });
+    } });
+    assert.equal(await h.app.access.unlock("synthetic", true), false);
+    assert.equal(posts, 0);
+    assert.equal(await h.app.access.lock(), false); assert.equal(deletes, 1);
+    assert.equal(h.app.access.lockConfirmed, false);
+  }
+});
+test("persistent pending mutation blocks false logout confirmation without notifications or warning writes", async () => {
+  const time = clock(), saved = new Map(); let cookie = false, release;
+  const fetchImpl = async path => {
+    if (path === "/api/santa-session") return new Promise(resolve => { release = () => { cookie = true; resolve(response()); }; });
+    if (path === "/api/santa-lock") { cookie = false; return Response.json({ authorized: false }); }
+    return Response.json({ authorized: cookie });
+  };
+  const config = { time, saved, fetchImpl, failWrite: key => key === "melo.santa.cookie-uncertain" };
+  const a = await harness(config), b = await harness(config); // no BroadcastChannel
+  const unlocking = b.app.access.unlock("synthetic", true); await flush();
+  assert.ok(saved.get("melo.santa.cookie-pending"));
+  time.advance(40); await flush(); assert.equal(await unlocking, false);
+  assert.equal(await a.app.access.lock(), false); assert.equal(a.app.access.lockConfirmed, false);
+  release(); await flush(); assert.equal(cookie, true);
+  assert.equal(a.app.access.lockConfirmed, false);
+  const fresh = await harness(config); assert.equal(await fresh.app.access.unlock("synthetic", true), false);
+});
+test("permanently pending Web Lock acquisition returns honest logout and attempts deletion", async () => {
+  let late, lockSignal, deletes = 0;
+  const h = await harness({ lockRequest: (...args) => { late = args.at(-1); lockSignal = args[1].signal; return new Promise(() => {}); }, fetchImpl: async path => {
+    if (path === "/api/santa-lock") { deletes++; return Response.json({ authorized: false }); }
+    throw new Error("Unexpected request");
+  } });
+  let completed = false;
+  const locking = h.node("lock-online").onclick().then(() => { completed = true; }); await flush();
+  h.time.advance(40); await flush(); await flush(); assert.equal(completed, true); await locking;
+  assert.equal(deletes, 1); assert.equal(h.app.access.lockConfirmed, false); assert.equal(lockSignal.aborted, true);
+  assert.match(h.node("access-notice").textContent, /unconfirmed|cannot be confirmed/);
+  await assert.rejects(async () => late()); // a late grant cannot execute another DELETE
+  assert.equal(deletes, 1);
+});
+test("manual Lock during distress playback retains terminal guidance", async () => {
+  const h = await unlockedHarness(); await h.node("dial").onclick(); h.time.advance(2350); await flush();
+  await h.app.send("I am scared"); const speech = h.speech.at(-1), before = { ...h.counters };
+  await h.node("lock-online").onclick(); speech.done(); h.time.advance(5000); await flush();
+  assert.equal(h.node("farewell").textContent, speech.text); assert.match(speech.text, /grown-up/);
+  assert.equal(h.node("goodbye").hidden, false); assert.equal(h.app.call(), null);
+  assert.equal(h.counters.microphone, before.microphone); assert.equal(h.counters.inference, before.inference);
+});
+
+test("either partial logout-record write blocks unlock submitted during logout without notifications", async () => {
+  for (const failed of ["intent", "barrier"]) {
+    const saved = new Map(), time = clock(); let queue = Promise.resolve(), release, posts = 0;
+    const lockRequest = (...args) => { const result = queue.catch(() => {}).then(args.at(-1)); queue = result.catch(() => {}); return result; };
+    const failWrite = (key, value) => key === "melo.santa.cookie-uncertain" ||
+      (failed === "intent" && key === "melo.santa.logout-intent") ||
+      (failed === "barrier" && key === "melo.santa.cookie-barrier" && JSON.parse(value).phase === "locking");
+    const fetchImpl = async path => {
+      if (path === "/api/santa-lock") return new Promise(resolve => { release = () => resolve(Response.json({ authorized: false })); });
+      if (path === "/api/santa-session") { posts++; return response(); }
+      return Response.json({ authorized: false });
+    };
+    const config = { saved, time, lockRequest, failWrite, fetchImpl };
+    const a = await harness(config), b = await harness(config);
+    const locking = a.app.access.lock(); await flush();
+    const unlocking = b.app.access.unlock("synthetic", true); await flush(); release();
+    assert.equal(await locking, false, failed); assert.equal(a.app.access.lockConfirmed, false);
+    assert.equal(await unlocking, false, failed); assert.equal(posts, 0, failed);
+  }
+});
+
+test("queued unlock acquisition times out and ignores a late grant without sending credentials", async () => {
+  const time = clock(); let late, calls = 0;
+  const access = new OnlineAccess({ ...time, timeoutMs: 40, withCookieLock: task => { late = task; return new Promise(() => {}); }, fetchImpl: async () => { calls++; return response(); } });
+  const unlocking = access.unlock("synthetic", true); const rejected = assert.rejects(unlocking, /coordination timed out/);
+  await flush(); time.advance(40); await flush(); await rejected;
+  await assert.rejects(async () => late()); assert.equal(calls, 0); assert.equal(access.ready, false);
+});
+test("silently discarded pending-marker writes cannot permit an unlock", async () => {
+  let state = { epoch: "initial", phase: "locked" }, calls = 0;
+  const coordination = { read: () => state, write: value => { state = value; }, readPending: () => "", writePending() {} };
+  const access = new OnlineAccess({ coordination, fetchImpl: async () => { calls++; return response(); } });
+  assert.equal(await access.unlock("synthetic", true), false); assert.equal(calls, 0); assert.equal(access.ready, false);
 });

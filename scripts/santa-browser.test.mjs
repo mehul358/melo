@@ -1,0 +1,143 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve, extname } from "node:path";
+
+// Uses an already installed browser only. No package installation, provider,
+// credentials, user profile, microphone or real speech is part of this test.
+test("installed Chrome runs Santa's native fetch/timer defaults and real form handlers", { timeout: 30000 }, async t => {
+  let executable;
+  for (const path of ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"]) {
+    try { await access(path); executable = path; break; } catch { /* No install. */ }
+  }
+  if (!executable) return t.skip("No installed Chrome/Chromium; native browser bindings remain unverified.");
+  const root = resolve(import.meta.dirname, "../sites/kids");
+  const inventory = JSON.parse(await readFile(new URL("./kids-public-assets.json", import.meta.url), "utf8"));
+  const publicPaths = new Set(inventory.required);
+  const profile = await mkdtemp(join(tmpdir(), "melo-offline-browser-"));
+  let origin, authorized = false, expiresAt = 0, posts = 0, deletes = 0, browser;
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, origin);
+      // Also acts as a deny-by-default proxy: never forwards external traffic.
+      if (url.origin !== origin) { res.writeHead(403).end(); return; }
+      if (["/api/santa-session", "/api/santa-status", "/api/santa-lock"].includes(url.pathname)) {
+        if (url.pathname === "/api/santa-session" && req.method === "POST") { posts++; authorized = true; expiresAt = Date.now() + 1800000; }
+        if (url.pathname === "/api/santa-lock" && req.method === "DELETE") { deletes++; authorized = false; }
+        req.resume();
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ authorized, generation: "synthetic-browser-generation", expiresAt })); return;
+      }
+      const path = url.pathname === "/santa/" ? "santa/index.html" : url.pathname.slice(1);
+      if (!publicPaths.has(path) || !path.startsWith("santa/")) { res.writeHead(404).end(); return; }
+      const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
+      res.writeHead(200, { "Content-Type": types[extname(path)] || "application/octet-stream", "Cache-Control": "no-store",
+        "Content-Security-Policy": "default-src 'self' blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'" });
+      res.end(await readFile(join(root, path)));
+    } catch { res.writeHead(500).end(); }
+  });
+  server.on("connect", (_req, socket) => { socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); });
+  let socket;
+  t.after(async () => {
+    socket?.close();
+    if (browser && browser.exitCode === null && browser.signalCode === null) {
+      browser.kill("SIGKILL");
+      await new Promise(resolve => { browser.once("exit", resolve); setTimeout(resolve, 2000).unref(); });
+    }
+    server.closeAllConnections(); if (server.listening) await new Promise(resolve => server.close(resolve));
+    await rm(profile, { recursive: true, force: true });
+  });
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = spawn(executable, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--metrics-recording-only", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--proxy-server=${origin}`, "--proxy-bypass-list=127.0.0.1;localhost", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin" } });
+  let launchFailed = false;
+  browser.on("error", () => { launchFailed = true; });
+  let endpoint;
+  for (let i = 0; i < 100; i++) {
+    try { const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).trim().split("\n"); endpoint = `ws://127.0.0.1:${port}${path}`; break; } catch { /* Startup metadata only; no browser/request logs. */ }
+    if (launchFailed || browser.exitCode !== null) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.ok(endpoint, "Isolated browser could not start; stopped without changing keychain/system settings.");
+  socket = new WebSocket(endpoint);
+  await new Promise((resolve, reject) => { socket.addEventListener("open", resolve, { once: true }); socket.addEventListener("error", reject, { once: true }); });
+  let id = 0, exceptions = 0;
+  const pending = new Map();
+  socket.addEventListener("message", event => {
+    const message = JSON.parse(event.data);
+    if (message.method === "Runtime.exceptionThrown") exceptions++;
+    if (!message.id) return;
+    const item = pending.get(message.id); if (!item) return;
+    pending.delete(message.id); clearTimeout(item.timer);
+    if (message.error) item.reject(new Error("Browser protocol operation failed.")); else item.resolve(message.result);
+  });
+  const command = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const requestId = ++id;
+    const timer = setTimeout(() => { pending.delete(requestId); reject(new Error("Browser operation timed out.")); }, 12000);
+    pending.set(requestId, { resolve, reject, timer }); socket.send(JSON.stringify({ id: requestId, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
+  const { targetId } = await command("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await command("Target.attachToTarget", { targetId, flatten: true });
+  await command("Runtime.enable", {}, sessionId);
+  await command("Page.enable", {}, sessionId);
+  const navigation = await command("Page.navigate", { url: origin + "/santa/" }, sessionId);
+  assert.equal(navigation.errorText, undefined, "Local browser navigation failed: " + (navigation.errorText || ""));
+  const evaluate = async expression => {
+    const result = await command("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+    assert.equal(!!result.exceptionDetails, false, "Unmodified browser evaluation threw; no exception contents logged.");
+    return result.result.value;
+  };
+  let ready = false;
+  for (let i = 0; i < 100; i++) {
+    ready = await evaluate('document.readyState === "complete" && typeof document.getElementById("access-form")?.onsubmit === "function"');
+    if (ready) break;
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  assert.equal(ready, true, "Santa bootstrap did not complete.");
+  // No global fetch/timer replacement or injected receiver correction: these
+  // imports exercise the candidate exactly as served in a browser realm.
+  assert.equal(await evaluate(`(async () => {
+    const { OnlineAccess } = await import("/santa/access.js");
+    for (const nativeOptions of [{}, { fetchImpl: window.fetch, setTimer: window.setTimeout, clearTimer: window.clearTimeout }]) {
+      const access = new OnlineAccess(nativeOptions);
+      if (!await access.unlock("synthetic-no-secret", true) || !await access.check() || !await access.lock()) return false;
+      if (access.ready || !access.lockConfirmed) return false;
+    }
+    const stalled = new OnlineAccess({ timeoutMs: 30, fetchImpl: () => new Promise(() => {}) });
+    return await stalled.unlock("synthetic-no-secret", true) === false && !!stalled.pendingMutation();
+  })()`), true);
+  assert.equal(await evaluate(`(async () => {
+    const { OnlineAccess } = await import("/santa/access.js");
+    let release, entered;
+    const acquired = new Promise(resolve => { entered = resolve; });
+    const holder = navigator.locks.request("synthetic-held-cookie-lock", () => new Promise(resolve => { release = resolve; entered(); }));
+    await acquired;
+    try {
+      const access = new OnlineAccess({ timeoutMs: 30, withCookieLock: (task, signal) => navigator.locks.request("synthetic-held-cookie-lock", { signal }, task) });
+      let rejected = false;
+      try { await access.unlock("synthetic-no-secret", true); } catch { rejected = true; }
+      return rejected && await access.lock() === false && !access.lockConfirmed;
+    } finally { release(); await holder; }
+  })()`), true);
+  assert.equal(await evaluate(`(async () => {
+    const { CallLifecycle } = await import("/santa/call-lifecycle.js");
+    let starts = 0, complete;
+    const done = new Promise(resolve => { complete = resolve; });
+    const calls = new CallLifecycle();
+    await calls.dial({ mode: "native", authorize: async () => true, start: () => { starts++; } }); calls.cancel();
+    await calls.dial({ mode: "native", authorize: async () => true, start: () => { starts++; complete(); } });
+    await done; calls.cancel(); return starts === 1;
+  })()`), true);
+  assert.equal(await evaluate(`(async () => {
+    document.getElementById("access-code").value = "synthetic-no-secret";
+    document.getElementById("online-consent").checked = true;
+    await document.getElementById("access-form").onsubmit({ preventDefault() {} });
+    if (!document.getElementById("access-notice").textContent.includes("unlocked for")) return false;
+    await document.getElementById("lock-online").onclick();
+    return document.getElementById("access-notice").textContent === "Online calls locked.";
+  })()`), true);
+  assert.equal(posts, 3); assert.equal(deletes, 4); assert.equal(exceptions, 0);
+});

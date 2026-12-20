@@ -1,7 +1,9 @@
 // A dial attempt owns its authorization, ring timer, call and callbacks.
 export class CallLifecycle {
   constructor({ setTimer = setTimeout, clearTimer = clearTimeout, allowed = () => true } = {}) {
-    this.setTimer = setTimer; this.clearTimer = clearTimer; this.allowed = allowed;
+    this.setTimer = (...args) => Reflect.apply(setTimer, globalThis, args);
+    this.clearTimer = (...args) => Reflect.apply(clearTimer, globalThis, args);
+    this.allowed = allowed;
     this.generation = 0; this.pending = null; this.current = null;
   }
   valid(attempt) {

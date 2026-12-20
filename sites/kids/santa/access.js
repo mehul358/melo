@@ -2,12 +2,32 @@
 // Bind it to the server generation; never adopt another tab's replacement.
 export class OnlineAccess {
   constructor({ fetchImpl = fetch, now = Date.now, invalidate = () => {}, notify = () => {},
-    setTimer = setTimeout, clearTimer = clearTimeout, timeoutMs = 4000, withCookieLock = task => task(), markUncertain = () => {}, isUncertain = () => false, coordination, barrierId = () => crypto.randomUUID() } = {}) {
-    Object.assign(this, { fetch: fetchImpl, now, invalidate, notify, setTimer, clearTimer, timeoutMs, withCookieLock, markUncertain, isUncertain, barrierId });
+    setTimer = setTimeout, clearTimer = clearTimeout, timeoutMs = 4000, lockTimeoutMs = timeoutMs, withCookieLock = task => task(), markUncertain = () => {}, isUncertain = () => false, coordination, barrierId = () => crypto.randomUUID() } = {}) {
+    Object.assign(this, { fetch: fetchImpl, now, invalidate, notify, setTimer, clearTimer, timeoutMs, lockTimeoutMs, withCookieLock, markUncertain, isUncertain, barrierId });
+    // Window APIs reject an OnlineAccess receiver in real browsers. Keep the
+    // browser global receiver, including when a native API is injected.
+    this.fetch = (...args) => Reflect.apply(fetchImpl, globalThis, args);
+    this.setTimer = (...args) => Reflect.apply(setTimer, globalThis, args);
+    this.clearTimer = (...args) => Reflect.apply(clearTimer, globalThis, args);
     let state = { epoch: "initial", phase: "locked" };
     this.coordination = coordination || { read: () => state, write: value => { state = value; } };
     this.authorized = this.consented = false; this.expiresAt = 0; this.generation = "";
     this.epoch = 0; this.cookies = Promise.resolve(); this.lockConfirmed = false;
+  }
+  pendingMutation() {
+    try {
+      const value = this.coordination.readPending ? this.coordination.readPending() : (this.coordination.pending || "");
+      if (typeof value === "string" && value.length <= 64) return value;
+    } catch { /* Unreadable coordination cannot establish certainty. */ }
+    this.coordinationFailed = true; return null;
+  }
+  writePending(value) {
+    try {
+      if (this.coordination.writePending) this.coordination.writePending(value);
+      else this.coordination.pending = value;
+      if (this.pendingMutation() === value) return true;
+    } catch { /* Reads alone do not prove the marker was persisted. */ }
+    this.coordinationFailed = true; return false;
   }
   logoutIntent() {
     try { const value = this.coordination.readIntent ? this.coordination.readIntent() : (this.coordination.intent || "initial"); return typeof value === "string" && value.length > 0 && value.length <= 64 ? value : null; }
@@ -33,12 +53,12 @@ export class OnlineAccess {
   }
   get lockConfirmed() {
     const barrier = this.barrier();
-    return this._lockConfirmed && !this.isUncertain() && barrier?.phase === "locked" && barrier.epoch === this.confirmedBarrier && this.logoutIntent() === this.confirmedIntent;
+    return this._lockConfirmed && !this.coordinationFailed && this.pendingMutation() === "" && !this.isUncertain() && barrier?.phase === "locked" && barrier.epoch === this.confirmedBarrier && this.logoutIntent() === this.confirmedIntent;
   }
   set lockConfirmed(value) { this._lockConfirmed = value; this.confirmedBarrier = value ? this.barrier()?.epoch : ""; this.confirmedIntent = value ? this.logoutIntent() : ""; }
   get ready() {
     const barrier = this.barrier();
-    return this.consented && this.authorized && !!this.generation && this.expiresAt > this.now() &&
+    return !this.coordinationFailed && this.pendingMutation() === "" && this.consented && this.authorized && !!this.generation && this.expiresAt > this.now() &&
       barrier?.phase === "unlocked" && barrier.epoch === this.sessionBarrier && !!this.sessionIntent && this.logoutIntent() === this.sessionIntent && !this.isUncertain();
   }
   reset(reason = "locked") {
@@ -60,7 +80,26 @@ export class OnlineAccess {
     if (message?.kind === "santa-session-changed" && (this.consented || this.unlockEpoch !== null && this.unlockEpoch !== undefined) && (message.action === "lock" || message.generation !== this.generation)) this.reset("another-tab");
   }
   enqueueCookie(task) {
-    const next = this.cookies.catch(() => {}).then(() => this.withCookieLock(task));
+    const controller = new AbortController();
+    let acquired = false, rejectWait;
+    const deadline = new Promise((_, reject) => { rejectWait = reject; });
+    const timer = this.setTimer(() => {
+      controller.abort(); rejectWait(new Error("Browser tab coordination timed out."));
+    }, this.lockTimeoutMs);
+    const queued = this.cookies.catch(() => {}).then(() => {
+      controller.signal.throwIfAborted();
+      return this.withCookieLock(async () => {
+        // Ignore a grant delivered after the acquisition deadline, including
+        // lock-manager mocks/implementations that do not honor AbortSignal.
+        controller.signal.throwIfAborted();
+        acquired = true; this.clearTimer(timer);
+        return task();
+      }, controller.signal);
+    });
+    const next = Promise.race([queued, deadline]).finally(() => {
+      this.clearTimer(timer);
+      if (!acquired) controller.abort();
+    });
     this.cookies = next.catch(() => {});
     return next;
   }
@@ -120,12 +159,16 @@ export class OnlineAccess {
     this.unlockEpoch = epoch;
     const submitted = this.barrier(), submittedIntent = this.logoutIntent();
     return this.enqueueCookie(async () => {
-      if (epoch !== this.epoch || consent !== true || this.isUncertain() || !submitted || !submittedIntent || this.logoutIntent() !== submittedIntent ||
+      if (epoch !== this.epoch || consent !== true || this.coordinationFailed || this.pendingMutation() !== "" || this.isUncertain() || !submitted || !submittedIntent || submittedIntent.startsWith("locking:") || this.logoutIntent() !== submittedIntent ||
           !["locked", "unlocked"].includes(submitted.phase) || this.barrier()?.epoch !== submitted.epoch) return false;
       const mutation = { epoch: this.barrierId(), phase: "unlocking" };
       if (!this.writeBarrier(mutation)) return false;
       try {
+        // Persist and read back BEFORE any credential-bearing unlock request.
+        // Never clear on an ambiguous outcome, even if warning writes fail.
+        if (!this.writePending(mutation.epoch)) return false;
         const { ok, data } = await this.request("/api/santa-session", { method: "POST", headers: { "Content-Type": "application/json", "X-Santa-Request": "1" }, body: JSON.stringify({ code, consent: true }) });
+        if (this.pendingMutation() !== mutation.epoch || !this.writePending("")) return false;
         if (epoch !== this.epoch || this.barrier()?.epoch !== mutation.epoch || this.logoutIntent() !== submittedIntent) return false;
         if (!ok || data.authorized !== true || typeof data.generation !== "string" || !data.generation || !Number.isFinite(data.expiresAt) || data.expiresAt <= this.now()) return false;
         if (!this.writeBarrier({ ...mutation, phase: "unlocked" })) return false;
@@ -151,7 +194,15 @@ export class OnlineAccess {
     const mutation = { epoch: this.barrierId(), phase: "locking" };
     // Only logout writes this separate tombstone. Unlock cannot overwrite a
     // newer logout intent even if separate tabs interleave storage operations.
-    const coordinated = this.publishLogout(mutation.epoch) && this.writeBarrier(mutation);
+    const intent = "locking:" + mutation.epoch;
+    // Attempt BOTH independently: either surviving write must block unlocks.
+    const intentWritten = this.publishLogout(intent);
+    const barrierWritten = this.writeBarrier(mutation);
+    const coordinated = intentWritten && barrierWritten;
+    if (!coordinated) {
+      this.coordinationFailed = true;
+      this.markUncertain();
+    }
     this.announce({ kind: "santa-session-changed", action: "lock", barrier: mutation.epoch });
     // Status requests never enter this queue and are aborted synchronously.
     // Cookie writes remain serialized and each has a hard deadline.
@@ -160,11 +211,17 @@ export class OnlineAccess {
         const { ok } = await this.request("/api/santa-lock", { method: "DELETE", headers: { "X-Santa-Request": "1" } });
         // Reconcile while holding the origin-wide cookie mutation lock.
         const status = ok && await this.request("/api/santa-status", {});
-        const confirmed = !!(status && status.ok && status.data.authorized === false && !this.isUncertain() && coordinated && this.logoutIntent() === mutation.epoch && this.barrier()?.epoch === mutation.epoch &&
-          this.writeBarrier({ ...mutation, phase: "locked" }));
+        const confirmed = !!(status && status.ok && status.data.authorized === false && !this.coordinationFailed && this.pendingMutation() === "" && !this.isUncertain() && coordinated && this.logoutIntent() === intent && this.barrier()?.epoch === mutation.epoch &&
+          this.writeBarrier({ ...mutation, phase: "locked" }) && this.publishLogout("locked:" + mutation.epoch));
         this.lockConfirmed = confirmed;
         return confirmed;
       } catch { this.lockConfirmed = false; return false; }
+    }).catch(async () => {
+      // No grant: still attempt cookie deletion, but never claim coordinated
+      // logout. Both this request and its body retain their own deadline.
+      this.lockConfirmed = false;
+      try { await this.request("/api/santa-lock", { method: "DELETE", headers: { "X-Santa-Request": "1" } }); } catch { /* Remains unconfirmed. */ }
+      return false;
     });
   }
 }

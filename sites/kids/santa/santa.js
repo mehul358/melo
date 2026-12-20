@@ -26,15 +26,17 @@ const access = new OnlineAccess({
   // Serialize Set-Cookie responses across cooperating tabs, not just this tab.
   // Unsupported browsers retain local mode; online unlock fails closed.
   coordination: {
+    readPending: () => localStorage.getItem("melo.santa.cookie-pending") || "",
+    writePending: value => localStorage.setItem("melo.santa.cookie-pending", value),
     readIntent: () => localStorage.getItem("melo.santa.logout-intent") || "initial",
     writeIntent: value => localStorage.setItem("melo.santa.logout-intent", value),
     read: () => JSON.parse(localStorage.getItem("melo.santa.cookie-barrier") || '{"epoch":"initial","phase":"locked"}'),
     write: state => localStorage.setItem("melo.santa.cookie-barrier", JSON.stringify(state)),
   },
   markUncertain: () => { try { localStorage.setItem("melo.santa.cookie-uncertain", "1"); } catch { /* In-memory flag below remains conservative. */ } cookieUncertain = true; },
-  isUncertain: () => { try { return cookieUncertain || localStorage.getItem("melo.santa.cookie-uncertain") === "1"; } catch { return true; } },
-  withCookieLock: task => window.navigator?.locks?.request
-    ? window.navigator.locks.request("melo-santa-cookie-mutations-v1", task)
+  isUncertain: () => { try { return cookieUncertain || (localStorage.getItem("melo.santa.cookie-uncertain") === "1" || !!localStorage.getItem("melo.santa.cookie-pending")); } catch { return true; } },
+  withCookieLock: (task, signal) => window.navigator?.locks?.request
+    ? window.navigator.locks.request("melo-santa-cookie-mutations-v1", { signal }, task)
     : Promise.reject(new Error("Online access requires browser tab coordination. Use local mode.")),
   notify: message => sessionChannel?.postMessage(message), invalidate: reason => {
   $("online-consent").checked = false;
@@ -189,8 +191,10 @@ $("lock-online").onclick = async () => {
   const epoch = ++accessNoticeEpoch;
   $("online-consent").checked = false;
   const active = !!call || screen === "calling" || screen === "live";
+  const safetyReply = call?.safetyTerminal && call.safetyReply;
+  $("access-notice").textContent = "Online calls stopped. Server logout is pending and unconfirmed.";
   const locking = access.lock(); // Synchronously aborts the call before network.
-  if (active) showDialer();
+  if (active && !safetyReply) showDialer();
   try {
     const locked = await locking;
     if (epoch !== accessNoticeEpoch) return;
@@ -493,7 +497,7 @@ function hangUp(goodbye = true) {
 for (const button of document.querySelectorAll(".hangup")) button.onclick = () => hangUp();
 $("again").onclick = showDialer;
 window.addEventListener("storage", event => {
-  if (["melo.santa.cookie-barrier", "melo.santa.cookie-uncertain", "melo.santa.logout-intent"].includes(event.key)) {
+  if (["melo.santa.cookie-barrier", "melo.santa.cookie-uncertain", "melo.santa.logout-intent", "melo.santa.cookie-pending"].includes(event.key)) {
     if (!access.ready) access.reset("another-tab");
   }
 });
