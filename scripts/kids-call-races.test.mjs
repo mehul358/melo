@@ -28,6 +28,7 @@ function clock() {
 function response(generation = "generation-A", expiresAt = 1810000) { return Response.json({ authorized: true, generation, expiresAt }); }
 
 async function appHarness(config = {}) {
+  const firstPlayback = Promise.withResolvers();
   const time = config.time || clock(), saved = config.saved || new Map(), nodes = new Map(), speech = [], counters = { inference: 0, microphone: 0, status: 0, locks: 0, speech: 0, prepare: 0, chimes: 0 };
   let statusResult = () => response(), model, locked = false;
   function node(id) {
@@ -60,10 +61,19 @@ async function appHarness(config = {}) {
     document, window, localStorage: { getItem: key => saved.get(key) || "", setItem: (key, value) => { if (config.failWrite?.(key, value)) throw new Error("storage write blocked"); saved.set(key, value); }, removeItem: key => saved.delete(key) }, Option: class {},
     AbortController, setTimeout: time.setTimer, clearTimeout: time.clearTimer,
     prepareListening() {}, listen(signal, status) { counters.microphone++; status("listening"); return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })); },
-    audio: { voices: () => [], selectVoice() {}, prepareVoice() { counters.prepare++; }, chime() { counters.chimes++; }, stopChimes() {}, hush() {}, mute() {}, speak(text, done) { counters.speech++; if (done) speech.push({ text, done }); } },
+    audio: {
+      voices: () => [], selectVoice() {}, prepareVoice() { counters.prepare++; }, chime() { counters.chimes++; }, stopChimes() {}, hush() {}, mute() {},
+      speak(text, done) {
+        counters.speech++;
+        if (!done) return;
+        const playback = { text, done };
+        speech.push(playback);
+        firstPlayback.resolve(playback);
+      },
+    },
   };
   runInNewContext(source + '\nglobalThis.app = { access, calls, send, call: () => call };', vm);
-  return { time, node, speech, counters, model: () => model, setStatus(fn) { statusResult = fn; }, window, document, app: vm.app };
+  return { time, node, speech, firstPlayback: firstPlayback.promise, counters, model: () => model, setStatus(fn) { statusResult = fn; }, window, document, app: vm.app };
 }
 const harness = appHarness;
 
@@ -204,9 +214,10 @@ test("actual UI stale speech callback after Cancel cannot reopen the microphone"
   const h = await harness();
   h.node("access-code").value = "offline-only-access-code-abcdefghijklmnopqrstuvwxyz"; h.node("online-consent").checked = true;
   await h.node("access-form").onsubmit({ preventDefault() {} });
-  await h.node("dial").onclick(); h.time.advance(2350); await flush();
+  await h.node("dial").onclick(); h.time.advance(2350);
+  const staleSpeech = await h.firstPlayback;
   assert.equal(h.counters.inference, 1);
-  const staleSpeech = h.speech.at(-1);
+  assert.equal(h.app.call()?.controller.signal.aborted, false);
   h.node("end").onclick(); staleSpeech.done(); h.time.advance(1000); await flush();
   assert.equal(h.counters.microphone, 0); assert.equal(h.app.call(), null);
 });

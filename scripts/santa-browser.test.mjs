@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, extname } from "node:path";
 
@@ -10,9 +10,10 @@ import { join, resolve, extname } from "node:path";
 // credentials, user profile, microphone or real speech is part of this test.
 test("installed Chrome runs Santa's native fetch/timer defaults and real form handlers", { timeout: 30000 }, async t => {
   let executable;
-  for (const path of ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"]) {
+  for (const path of ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/opt/google/chrome/chrome", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"]) {
     try { await access(path); executable = path; break; } catch { /* No install. */ }
   }
+  if (!executable && process.env.GITHUB_ACTIONS === "true") assert.fail("Validation requires an installed Chrome or Chromium executable.");
   if (!executable) return t.skip("No installed Chrome/Chromium; native browser bindings remain unverified.");
   const root = resolve(import.meta.dirname, "../sites/kids");
   const inventory = JSON.parse(await readFile(new URL("./kids-public-assets.json", import.meta.url), "utf8"));
@@ -52,16 +53,26 @@ test("installed Chrome runs Santa's native fetch/timer defaults and real form ha
   });
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   origin = `http://127.0.0.1:${server.address().port}`;
-  browser = spawn(executable, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--metrics-recording-only", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--proxy-server=${origin}`, "--proxy-bypass-list=127.0.0.1;localhost", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin" } });
+  // Linux Chrome and Crashpad also write outside --user-data-dir. Give them
+  // private writable XDG directories without inheriting the runner environment.
+  const browserEnv = { PATH: "/usr/bin:/bin" };
+  if (process.platform === "linux") {
+    for (const name of ["XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"]) {
+      browserEnv[name] = join(profile, name);
+      await mkdir(browserEnv[name], { mode: 0o700 });
+    }
+    browserEnv.HOME = profile;
+  }
+  browser = spawn(executable, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--metrics-recording-only", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--proxy-server=${origin}`, "--proxy-bypass-list=127.0.0.1;localhost", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank"], { stdio: "ignore", env: browserEnv });
   let launchFailed = false;
   browser.on("error", () => { launchFailed = true; });
   let endpoint;
   for (let i = 0; i < 100; i++) {
     try { const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).trim().split("\n"); endpoint = `ws://127.0.0.1:${port}${path}`; break; } catch { /* Startup metadata only; no browser/request logs. */ }
-    if (launchFailed || browser.exitCode !== null) break;
+    if (launchFailed || browser.exitCode !== null || browser.signalCode !== null) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  assert.ok(endpoint, "Isolated browser could not start; stopped without changing keychain/system settings.");
+  assert.ok(endpoint, `Browser startup failed (${executable}, exit=${browser.exitCode}, signal=${browser.signalCode}, spawnError=${launchFailed}).`);
   socket = new WebSocket(endpoint);
   await new Promise((resolve, reject) => { socket.addEventListener("open", resolve, { once: true }); socket.addEventListener("error", reject, { once: true }); });
   let id = 0, exceptions = 0;
