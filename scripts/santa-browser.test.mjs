@@ -41,9 +41,7 @@ test("installed Chrome runs Santa's native fetch/timer defaults and real form ha
     } catch { res.writeHead(500).end(); }
   });
   server.on("connect", (_req, socket) => { socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); });
-  let socket;
   t.after(async () => {
-    socket?.close();
     if (browser && browser.exitCode === null && browser.signalCode === null) {
       browser.kill("SIGKILL");
       await new Promise(resolve => { browser.once("exit", resolve); setTimeout(resolve, 2000).unref(); });
@@ -63,32 +61,52 @@ test("installed Chrome runs Santa's native fetch/timer defaults and real form ha
     }
     browserEnv.HOME = profile;
   }
-  browser = spawn(executable, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--metrics-recording-only", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--proxy-server=${origin}`, "--proxy-bypass-list=127.0.0.1;localhost", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank"], { stdio: "ignore", env: browserEnv });
-  let launchFailed = false;
-  browser.on("error", () => { launchFailed = true; });
-  let endpoint;
-  for (let i = 0; i < 100; i++) {
-    try { const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).trim().split("\n"); endpoint = `ws://127.0.0.1:${port}${path}`; break; } catch { /* Startup metadata only; no browser/request logs. */ }
-    if (launchFailed || browser.exitCode !== null || browser.signalCode !== null) break;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  assert.ok(endpoint, `Browser startup failed (${executable}, exit=${browser.exitCode}, signal=${browser.signalCode}, spawnError=${launchFailed}).`);
-  socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => { socket.addEventListener("open", resolve, { once: true }); socket.addEventListener("error", reject, { once: true }); });
-  let id = 0, exceptions = 0;
+  browser = spawn(executable, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--disable-breakpad", "--disable-crash-reporter", "--metrics-recording-only", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--proxy-server=${origin}`, "--proxy-bypass-list=127.0.0.1;localhost", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"], env: browserEnv });
+  // Chrome exchanges NUL-delimited CDP messages on inherited descriptors 3/4.
+  // This works before profile initialization has written any discovery files.
+  const [, , stderr, input, output] = browser.stdio;
+  let id = 0, exceptions = 0, buffered = "", startupHint = "";
   const pending = new Map();
-  socket.addEventListener("message", event => {
-    const message = JSON.parse(event.data);
+  stderr.on("data", bytes => {
+    // Only report fixed diagnostic categories. Never forward raw browser logs.
+    const line = bytes.toString();
+    for (const [pattern, hint] of [
+      [/No usable sandbox|Failed to move to new namespace/i, "sandbox initialization"],
+      [/error while loading shared libraries/i, "missing system library"],
+      [/crashpad_handler.*required/i, "crash reporter initialization"],
+      [/remote debugging.*disallowed/i, "browser debugging policy"],
+    ]) if (pattern.test(line)) startupHint = hint;
+  });
+  const failPending = () => {
+    for (const item of pending.values()) {
+      clearTimeout(item.timer);
+      item.reject(new Error("Chrome debugging pipe closed: " + (startupHint || "no startup diagnostic")));
+    }
+    pending.clear();
+  };
+  browser.once("error", failPending);
+  input.on("error", failPending);
+  output.once("end", failPending);
+  function receive(message) {
     if (message.method === "Runtime.exceptionThrown") exceptions++;
     if (!message.id) return;
     const item = pending.get(message.id); if (!item) return;
     pending.delete(message.id); clearTimeout(item.timer);
     if (message.error) item.reject(new Error("Browser protocol operation failed.")); else item.resolve(message.result);
+  }
+  output.setEncoding("utf8").on("data", chunk => {
+    buffered += chunk;
+    let end;
+    while ((end = buffered.indexOf("\0")) >= 0) {
+      receive(JSON.parse(buffered.slice(0, end)));
+      buffered = buffered.slice(end + 1);
+    }
   });
   const command = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const requestId = ++id;
-    const timer = setTimeout(() => { pending.delete(requestId); reject(new Error("Browser operation timed out.")); }, 12000);
-    pending.set(requestId, { resolve, reject, timer }); socket.send(JSON.stringify({ id: requestId, method, params, ...(sessionId ? { sessionId } : {}) }));
+    const timer = setTimeout(() => { pending.delete(requestId); reject(new Error("Browser operation timed out: " + method + " " + startupHint)); }, 12000);
+    pending.set(requestId, { resolve, reject, timer });
+    input.write(JSON.stringify({ id: requestId, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0");
   });
   const { targetId } = await command("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await command("Target.attachToTarget", { targetId, flatten: true });
