@@ -146,6 +146,8 @@ h1 {
   font-weight: 700;
 }
 
+.code-quest .card-icon { color: #3f22aa; background: #e8e0ff; }
+.santa .card-icon { background: #0d254f url("santa/north-pole.webp") 24% 16% / 225% auto; }
 .hindi .card-icon { color: #9b3f00; background: #ffddb4; }
 .portugal .card-icon { color: #6530aa; background: #e7d8ff; }
 
@@ -173,6 +175,10 @@ footer {
 }
 
 footer a { color: var(--accent-dark); }
+
+@media (max-width: 940px) {
+  .site-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 760px) {
   .hero { padding: 76px 0 72px; }

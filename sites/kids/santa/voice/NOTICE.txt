@@ -1,0 +1,13 @@
+North Pole Santa voice assets
+
+Kitten TTS 2 Nano by KittenML is licensed under Apache License 2.0.
+The license is included in Apache-2.0.txt.
+https://huggingface.co/KittenML/kitten-tts-2-nano/tree/0843ae614780b04e4260c91b601e374c4b81250d
+
+vocab.json is the original vocabulary. Melo created santa.bin from
+voices_en.npz by blending the first 256 style vectors of Otis (53%)
+and Danny (47%) and storing them as little-endian float32 values.
+
+Melo used that blend to synthesize the English phrases in north-pole.mp3,
+edited the pitch and pacing, and assembled the laugh from three syllables.
+cues.json lists each phrase's start and duration in seconds.

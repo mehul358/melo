@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071c49">
+  <meta name="description" content="Make a pretend Christmas call to Santa at the North Pole. A Melo Kids activity for little ones and their grown-ups.">
+  <title>Call Santa · Melo Kids</title>
+  <link rel="icon" href="holly.svg">
+  <link rel="preload" href="fredoka.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="santa.css">
+  <script type="module" src="santa.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2Q8 5 4 5v6q.2 7 8 11 8-4 8-11V5q-4 0-8-3Z"/><path d="M8.6 11.8 11 14l4.8-5"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6"/></symbol>
+    <symbol id="pen" viewBox="0 0 24 24"><path d="m4 15-1 6 6-1L21 8q1-1-1.5-3.5T16 3ZM13 6l5 5M4 15l5 5"/></symbol>
+    <symbol id="phone" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8.8 2.8Q8.5 1.4 7 1.5L4 2Q1 2.5 1.8 7.1c1.4 7.3 8 13.8 15.3 15.1q4.3.7 4.9-2.3l.5-3q.1-1.4-1.2-1.8L16.8 14q-.8-.3-1.7.5l-1.7 1.7a16 16 0 0 1-5.5-5.5l1.7-1.8q.7-.8.4-1.7Z"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+    <symbol id="star" viewBox="0 0 32 40"><path stroke="none" fill="currentColor" d="M14.7 2q1.3-4 2.6 0c2.2 12.6 3 13.6 13 16.6q3 1.4 0 2.8c-10 3-10.8 4-13 16.6q-1.3 4-2.6 0C12.5 25.4 11.7 24.4 1.7 21.4q-3-1.4 0-2.8C11.7 15.6 12.5 14.6 14.7 2"/></symbol>
+    <symbol id="snow" viewBox="0 0 24 24"><path d="M12 2v20M3.4 7l17.2 10m0-10L3.4 17M9 4l3 2 3-2M9 20l3-2 3 2M3.5 10.5 7 9l-.5-3.5m11 13L17 15l3.5-1.5m0-3L17 9l.5-3.5m-11 13L7 15l-3.5-1.5"/></symbol>
+    <symbol id="erase" viewBox="0 0 24 24"><path d="M8 5h12q2 0 2 2v10q0 2-2 2H8l-6-7zM11 9l6 6m0-6-6 6"/></symbol>
+  </svg>
+  <div class="scene" aria-hidden="true"><div id="snowfall"></div></div>
+  <header>
+    <a class="glass" href="/" aria-label="Back to Melo Kids"><svg class="back"><use href="#arrow"/></svg>Melo Kids</a>
+    <button type="button" class="glass circle" id="sound" aria-label="Mute sound"><svg><use href="#volume"/></svg></button>
+    <button type="button" class="glass" id="parents"><svg><use href="#shield"/></svg>Grown-ups</button>
+  </header>
+  <main>
+    <article class="card">
+      <img class="holly" src="holly.svg" alt="">
+      <section id="welcome" aria-labelledby="title">
+        <h1 id="title" tabindex="-1">
+          <span class="stars"><svg><use href="#star"/></svg><svg><use href="#star"/></svg></span>
+          Call Santa
+          <span class="stars"><svg><use href="#star"/></svg><svg><use href="#star"/></svg></span>
+        </h1>
+        <form id="name-form">
+          <label for="name">What’s your name?</label>
+          <div class="field">
+            <svg><use href="#pen"/></svg>
+            <input id="name" type="text" autocomplete="off" autocapitalize="words" maxlength="24" placeholder="Type your name" enterkeyhint="next" aria-describedby="name-notice">
+          </div>
+          <div class="or">or</div>
+          <button type="button" class="speak" id="say-name"><svg><use href="#mic"/></svg><span>Say my name</span></button>
+          <p class="notice" id="name-notice" role="status"></p>
+          <button class="primary" type="submit">Next <svg><use href="#arrow"/></svg></button>
+        </form>
+      </section>
+      <section id="dialer" hidden aria-labelledby="hello">
+        <h2 id="hello" tabindex="-1"></h2>
+        <button class="text-button" id="change-name">Change name</button>
+        <div class="display">
+          <svg><use href="#star"/></svg>
+          <output id="number" aria-live="polite">North Pole</output>
+          <button id="erase-digit" aria-label="Delete last key" hidden><svg><use href="#erase"/></svg></button>
+          <svg id="spark"><use href="#star"/></svg>
+        </div>
+        <div id="keys" aria-label="Magic keypad" role="group"></div>
+        <button id="dial" class="primary green" aria-describedby="mic-info"><svg><use href="#phone"/></svg><span>Call Santa</span></button>
+        <p id="mic-info">Ask a grown-up first. Online calls send conversation text to Google Gemini and use browser speech. Choose on-device AI in Grown-ups.</p>
+      </section>
+      <section id="calling" hidden aria-labelledby="calling-title">
+        <div class="ring"><svg><use href="#phone"/></svg></div>
+        <h2 id="calling-title" tabindex="-1">Calling Santa<span class="dots">…</span></h2>
+        <p>North Pole</p>
+        <button class="primary hangup"><svg><use href="#phone"/></svg>Cancel</button>
+      </section>
+      <section id="live" hidden aria-labelledby="live-title">
+        <h2 id="live-title" tabindex="-1">Santa</h2>
+        <div class="voice-meter" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+          <svg><use href="#volume"/></svg>
+          <i></i><i></i><i></i><i></i>
+        </div>
+        <div id="status" role="status"></div>
+        <p id="reply" class="words" aria-live="polite"></p>
+        <p class="notice" id="call-notice" role="status"></p>
+        <button id="retry-turn" class="speak">Try again</button>
+        <button class="primary hangup"><svg><use href="#phone"/></svg>End call</button>
+      </section>
+      <section id="goodbye" hidden aria-labelledby="bye-title">
+        <svg class="big-star"><use href="#star"/></svg>
+        <h2 id="bye-title" tabindex="-1">Merry Christmas!</h2>
+        <p id="farewell"></p>
+        <button id="again" class="primary green"><svg><use href="#phone"/></svg>Call again</button>
+        <button id="another" class="text-button">Change name</button>
+      </section>
+      <noscript>Please turn on JavaScript to call Santa.</noscript>
+    </article>
+    <button id="mode" class="glass" hidden></button>
+  </main>
+
+  <dialog id="settings" aria-labelledby="parent-title">
+    <form method="dialog"><button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></form>
+    <h2 id="parent-title">Grown-ups</h2>
+    <p>Play together. This is a pretend call for ages 3–6. AI can make mistakes. Please use a nickname and keep personal details out of the call.</p>
+    <h3>Online call access</h3>
+    <p>A grown-up must unlock online calls for this browser. Access expires after 30 minutes.</p>
+    <form id="access-form" method="post" autocomplete="off">
+      <label for="access-code">Private access code</label>
+      <input id="access-code" type="password" autocomplete="off" maxlength="256" spellcheck="false">
+      <label><input id="online-consent" type="checkbox" required> I agree to send text from online calls during this 30-minute session to the online AI provider. Earlier local calls will not be shared. Another tab changing this session will require renewed consent.</label>
+      <button class="speak" type="submit">Unlock online calls</button>
+    </form>
+    <button id="lock-online" class="text-button" type="button">Lock online calls</button>
+    <p id="access-notice" role="status"></p>
+    <h3>Santa’s replies</h3>
+    <p id="model-state" role="status"></p>
+    <p id="reply-source" hidden></p>
+    <progress id="progress" max="100" hidden aria-label="AI download"></progress>
+    <button id="enable-ai" class="speak" hidden></button>
+    <button id="disable-ai" class="text-button" hidden>Use online AI</button>
+    <p id="model-details"></p>
+    <h3>Voice &amp; privacy</h3>
+    <p>Melo saves just the name and preferences in this browser. Online mode sends call text to Google Gemini to generate replies. Google may use free-tier content to improve its products. Melo keeps conversation history in memory until hang-up. The mic listens after each reply and stops during Santa’s turn. Mute pauses the call. Your browser’s speech service may process audio or spoken text online.</p>
+    <p>Santa uses your browser’s voice with a warm, lower pitch and a relaxed pace. Available voices depend on your device. If browser recognition is unavailable, local listening can download about 65 MB more.</p>
+    <label id="voice-label">Santa’s voice <select id="voices"><option value="device">Automatic Santa voice</option></select></label>
+    <button id="sample" class="text-button">Play voice sample</button>
+    <p id="sample-note" role="status"></p>
+    <button id="forget" class="text-button">Forget saved name</button>
+    <p id="forgotten" role="status"></p>
+    <form method="dialog"><button class="speak">Done</button></form>
+  </dialog>
+
+  <dialog id="permission" aria-labelledby="permission-title">
+    <h2 id="permission-title">Ask a grown-up</h2>
+    <p>May we use the microphone for your name and call? Santa listens after each reply. Your browser may send speech to its voice service. Melo doesn’t record or save audio.</p>
+    <p>Use a nickname. Please don’t share your address, school or other private details.</p>
+    <button id="allow" class="primary green">Use microphone</button>
+    <button id="decline" class="text-button">Type my name instead</button>
+  </dialog>
+</body>
+</html>

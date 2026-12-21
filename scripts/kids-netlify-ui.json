@@ -1,0 +1,10 @@
+{
+  "project": "existing Kids project serving kids.melo.ink",
+  "packageDirectory": null,
+  "baseDirectory": "/",
+  "buildCommand": "node scripts/build-kids.mjs",
+  "publishDirectory": "dist/kids",
+  "functionsDirectory": "netlify/kids-functions",
+  "nodeVersion": "22",
+  "deployLogs": "private"
+}
