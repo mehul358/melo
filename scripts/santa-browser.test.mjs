@@ -42,12 +42,19 @@ test("installed Chrome runs Santa's native fetch/timer defaults and real form ha
   });
   server.on("connect", (_req, socket) => { socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); });
   t.after(async () => {
-    if (browser && browser.exitCode === null && browser.signalCode === null) {
-      browser.kill("SIGKILL");
-      await new Promise(resolve => { browser.once("exit", resolve); setTimeout(resolve, 2000).unref(); });
+    if (browser?.pid && browser.exitCode === null && browser.signalCode === null) {
+      // Allow the browser and its profile writers to shut down together.
+      const exited = new Promise(resolve => browser.once("exit", resolve));
+      const forceExit = setTimeout(() => browser.kill("SIGKILL"), 3000);
+      try {
+        browser.kill("SIGTERM");
+        await exited;
+      } finally {
+        clearTimeout(forceExit);
+      }
     }
     server.closeAllConnections(); if (server.listening) await new Promise(resolve => server.close(resolve));
-    await rm(profile, { recursive: true, force: true });
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
   });
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   origin = `http://127.0.0.1:${server.address().port}`;
