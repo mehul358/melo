@@ -38,7 +38,15 @@ node scripts/validate-sites.mjs
 
 Each category is a separate Netlify project connected to this repository. A push
 to `main` deploys the affected category from its corresponding `sites/<category>`
-publish directory. The home site owns the apex domain and keeps redirects from
+publish directory, except Kids. For Kids, validate and serve the release locally with
+
+```bash
+node scripts/build-kids.mjs
+node --test scripts/build-kids.test.mjs sites/kids/code-quest/tests/*.test.mjs
+python3 -m http.server 8888 --bind 127.0.0.1 --directory dist/kids
+```
+
+The home site owns the apex domain and keeps redirects from
 the original path-based URLs.
 
 ## Add another experience
@@ -46,7 +54,8 @@ the original path-based URLs.
 1. Pick the closest category: `kids`, `travel`, `dev`, or `tools`.
 2. Add a self-contained `sites/<category>/<slug>` directory.
 3. Add a card to that category's `index.html` and update relevant documentation.
-4. Run `node scripts/validate-sites.mjs` and test with the category directory as
+4. For Kids, update `scripts/kids-public-files.txt` and the inventory test.
+5. Run `node scripts/validate-sites.mjs` and test with the category directory as
    the local web root.
 
 Create a new category subdomain only when several planned experiences do not fit

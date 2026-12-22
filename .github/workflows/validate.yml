@@ -18,3 +18,7 @@ jobs:
           node-version: 22
       - name: Validate site boundaries and assets
         run: node scripts/validate-sites.mjs
+      - name: Verify the Kids static release and Code Quest
+        run: |
+          node scripts/build-kids.mjs
+          node --test scripts/build-kids.test.mjs sites/kids/code-quest/tests/*.test.mjs

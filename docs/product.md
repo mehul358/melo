@@ -3,7 +3,7 @@
 ## Audience
 
 The site is a public personal hub. Its current experiences are designed primarily
-for children learning Hindi and learning about Portugal, with durable areas ready
+for children learning coding, Hindi and geography, with durable areas ready
 for public travel, software, and utility projects.
 
 ## Product principles
@@ -16,6 +16,13 @@ for public travel, software, and utility projects.
 - Keep the deployment and maintenance burden low.
 
 ## Current experiences
+
+### Code Quest
+
+At `kids.melo.ink/code-quest/`, children guide Pip through 20 selectable mazes
+using movement, loops and path conditions. Hints, read-aloud and replay help
+children try different solutions. The browser saves drafts and stars locally
+and keeps progress in memory if storage is unavailable.
 
 ### Hindi
 
