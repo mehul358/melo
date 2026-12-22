@@ -9,6 +9,7 @@ deployment. There is no compile step or application server.
 ```text
 melo.ink                 ← sites/home
 kids.melo.ink            ← sites/kids
+  /code-quest/           ← sites/kids/code-quest
   /hindi/                ← sites/kids/hindi
   /portugal/             ← sites/kids/portugal
 travel.melo.ink          ← sites/travel
@@ -16,7 +17,27 @@ dev.melo.ink             ← sites/dev
 tools.melo.ink           ← sites/tools
 ```
 
+## Kids static publishing
+
+The Kids project builds from repository root (`/`) with Package unset. Run
+`node scripts/build-kids.mjs` to copy the paths in `scripts/kids-public-files.txt`
+to a clean `dist/kids`. Add new public assets to that list and adjust the
+inventory test when a feature changes. Keep tests, configuration and source
+documentation outside the published files.
+
+The 68 files include the launcher, three experiences and a wildcard
+`_headers` file matching the security headers in `sites/kids/netlify.toml`.
+With Package unset the nested TOML does not configure this root build.
+The configured functions path `netlify/kids-functions` is unused. Verify that
+the preview publishes the complete static site with zero functions.
+
 ## Applications
+
+### Code Quest
+
+The browser loads the maze engine, block editor and level data as local ES
+modules. Progress uses `melo:kids:code-quest` in local storage. Optional
+read-aloud uses browser speech services.
 
 ### Hindi learning app
 
