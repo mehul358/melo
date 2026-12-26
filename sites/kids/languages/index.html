@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#faf6ec" />
+    <title>Word Post · Melo Kids</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.85em' font-size='90'%3E💌%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a href="https://kids.melo.ink/">← Melo Kids</a
+        ><strong><span aria-hidden="true">✉</span> Word Post</strong
+        ><span id="stampCount">0 stamps</span>
+      </div>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <h1>Word Post<span>.</span></h1>
+          <p>Learn a language, one postcard at a time.</p>
+        </div>
+        <div class="postmark" aria-hidden="true">
+          <b>MELO POST</b><i>✈</i><small>AIR MAIL</small>
+        </div>
+      </section>
+      <section class="pick" aria-labelledby="choose">
+        <h2 id="choose">Choose a language</h2>
+        <div id="languages"></div>
+      </section>
+      <div class="workspace">
+        <aside>
+          <h2>Your lessons</h2>
+          <div id="lessons"></div>
+        </aside>
+        <section class="desk" aria-label="Learning postcard">
+          <div class="card">
+            <div class="scene" aria-hidden="true">
+              <div class="sun"><i></i></div>
+              <div class="cloud"></div>
+              <div class="hill far"></div>
+              <div class="hill near"></div>
+              <span class="picture" id="picture">👋</span
+              ><span class="airmail">AIR MAIL ✦</span>
+            </div>
+            <div class="message">
+              <small id="counter"></small>
+              <h2 id="word" tabindex="-1"></h2>
+              <p id="reading"></p>
+              <p id="meaning"></p>
+              <button id="listen">▶ Hear it</button>
+              <p id="voiceStatus" role="status"></p>
+            </div>
+          </div>
+          <div id="answers" aria-label="Answer choices"></div>
+          <p id="feedback" role="status"></p>
+          <nav aria-label="Postcard navigation">
+            <button id="prev">← Back</button
+            ><span id="dots" aria-hidden="true"></span
+            ><button class="primary" id="next">Next card →</button>
+          </nav>
+        </section>
+      </div>
+      <noscript>Turn on JavaScript to open your postcards.</noscript>
+    </main>
+  </body>
+</html>

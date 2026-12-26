@@ -44,6 +44,10 @@ hindi/pack_game.json
 hindi/site.webmanifest
 hindi/speak_game.json
 index.html
+languages/app.js
+languages/index.html
+languages/style.css
+languages/words.js
 portugal/index.html
 portugal/js/app.js
 portugal/js/components/Card.js
