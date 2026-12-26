@@ -324,12 +324,14 @@ byId("listen").onclick = () => {
       stopSpeech();
       status.textContent = fallback;
     }
-  }, 5000);
+  }, 12000);
   synth.speak(utterance);
 };
 const compactLayout = matchMedia("(max-width:700px), (max-height:480px)");
 compactLayout.addEventListener("change", () => {
   if (!compactLayout.matches && byId("drawer").open) closeDrawer();
 });
+// Start asynchronous voice discovery before the first listening prompt.
+window.speechSynthesis?.getVoices();
 window.addEventListener("pagehide", stopSpeech);
 reset();
