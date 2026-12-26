@@ -9,9 +9,9 @@ const root = resolve(import.meta.dirname, "..");
 const source = join(root, "sites/kids");
 const inventory = readFileSync(join(root, "scripts/kids-public-files.txt"), "utf8").trim().split(/\r?\n/);
 
-test("the static Kids artifact preserves all three experiences and only reviewed assets", () => {
+test("the static Kids artifact preserves all four experiences and only reviewed assets", () => {
   const expected = ["_headers", "index.html", "styles.css"];
-  for (const [feature, count] of [["code-quest", 10], ["hindi", 34], ["portugal", 21]]) {
+  for (const [feature, count] of [["code-quest", 10], ["languages", 4], ["hindi", 34], ["portugal", 21]]) {
     const files = readdirSync(join(source, feature), { recursive: true })
       .filter(name => !name.startsWith("tests/") && /\.(?:html|css|m?js|json|webmanifest|png|ico|mp4)$/.test(name));
     assert.equal(files.length, count, feature);
@@ -26,7 +26,7 @@ test("the static Kids artifact preserves all three experiences and only reviewed
     assert.ok(readFileSync(join(output, file)).equals(readFileSync(join(source, file))), file);
   }
   const cards = [...readFileSync(join(output, "index.html"), "utf8").matchAll(/class="site-card [^"]+" href="([^"]+)"/g)];
-  assert.deepEqual(cards.map(match => match[1]), ["code-quest/", "hindi/", "portugal/"]);
+  assert.deepEqual(cards.map(match => match[1]), ["code-quest/", "languages/", "hindi/", "portugal/"]);
   assert.equal(existsSync(join(root, "netlify.toml")), false);
   const functions = join(root, "netlify/kids-functions");
   assert.deepEqual(existsSync(functions) ? readdirSync(functions) : [], []);

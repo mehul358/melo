@@ -24,6 +24,13 @@ using movement, loops and path conditions. Hints, read-aloud and replay help
 children try different solutions. The browser saves drafts and stars locally
 and keeps progress in memory if storage is unavailable.
 
+### Word Post
+
+At `kids.melo.ink/languages/`, children learn greetings, animals, and fruit
+in Hindi, Spanish, Brazilian Portuguese, Mandarin Chinese, Japanese, and Korean.
+Each lesson includes four illustrated cards with native-script words, device
+voice playback, and a matching quiz. Completed quizzes earn local stamps.
+
 ### Hindi
 
 Interactive lessons, stories, quizzes, packing and observation games, and Hindi/
