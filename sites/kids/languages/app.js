@@ -53,9 +53,9 @@ const currentWord = () => translation(order[position]);
 
 function setGameWord(button, i) {
   const [word, reading] = translation(i);
-  const romanHindi = language.locale === "hi-IN";
-  button.textContent = romanHindi ? reading : word;
-  button.lang = romanHindi ? "hi-Latn" : language.locale;
+  const useReading = language.readingLang && reading;
+  button.textContent = useReading ? reading : word;
+  button.lang = useReading ? language.readingLang : language.locale;
 }
 
 for (const item of languages)

@@ -24,6 +24,7 @@ export const languages = [
     name: "Hindi",
     native: "हिन्दी",
     locale: "hi-IN",
+    readingLang: "hi-Latn",
     cards: [
       ["नमस्ते", "namaste"],
       ["धन्यवाद", "dhanyavād"],
@@ -81,6 +82,7 @@ export const languages = [
     name: "Chinese",
     native: "普通话",
     locale: "zh-CN",
+    readingLang: "zh-Latn-pinyin",
     cards: [
       ["你好", "nǐ hǎo"],
       ["谢谢", "xièxie"],
@@ -100,6 +102,7 @@ export const languages = [
     name: "Japanese",
     native: "日本語",
     locale: "ja-JP",
+    readingLang: "ja-Latn",
     cards: [
       ["こんにちは", "konnichiwa"],
       ["ありがとう", "arigatō"],
@@ -119,6 +122,7 @@ export const languages = [
     name: "Korean",
     native: "한국어",
     locale: "ko-KR",
+    readingLang: "ko-Latn",
     cards: [
       ["안녕하세요", "annyeonghaseyo"],
       ["감사합니다", "gamsahamnida"],
