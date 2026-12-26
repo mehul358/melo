@@ -51,6 +51,13 @@ const lessonIndex = () => lessons.indexOf(lesson);
 const translation = (i) => language.cards[lessonIndex() * 4 + i];
 const currentWord = () => translation(order[position]);
 
+function setGameWord(button, i) {
+  const [word, reading] = translation(i);
+  const romanHindi = language.locale === "hi-IN";
+  button.textContent = romanHindi ? reading : word;
+  button.lang = romanHindi ? "hi-Latn" : language.locale;
+}
+
 for (const item of languages)
   byId("languages").add(
     new Option(item.name + " · " + item.native, item.locale),
@@ -185,8 +192,8 @@ function render() {
   if (!cards && !complete && !memory) {
     for (const i of shuffle(indices)) {
       const option = document.createElement("button");
-      option.textContent = pictures ? translation(i)[0] : lesson.words[i];
-      option.lang = pictures ? language.locale : "en";
+      if (pictures) setGameWord(option, i);
+      else option.textContent = lesson.words[i];
       option.onclick = () => {
         if (answered) return;
         answered = i === idx;
@@ -212,12 +219,8 @@ function renderTiles() {
     const i = value % 4;
     const visible = matched.has(i) || flipped.includes(slot);
     const button = document.createElement("button");
-    button.textContent = visible
-      ? value < 4
-        ? translation(i)[0]
-        : lesson.words[i]
-      : "✉";
-    button.lang = visible && value < 4 ? language.locale : "en";
+    if (visible && value < 4) setGameWord(button, i);
+    else button.textContent = visible ? lesson.words[i] : "✉";
     button.setAttribute(
       "aria-label",
       visible ? button.textContent : "Flip stamp " + (slot + 1),
