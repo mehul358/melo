@@ -28,8 +28,9 @@ and keeps progress in memory if storage is unavailable.
 
 At `kids.melo.ink/languages/`, children learn greetings, animals, and fruit
 in Hindi, Spanish, Brazilian Portuguese, Mandarin Chinese, Japanese, and Korean.
-Each lesson includes four illustrated cards with native-script words, device
-voice playback, and a matching quiz. Completed quizzes earn local stamps.
+The activity sidebar opens postcards, word quizzes, picture hunts, listening games,
+and memory pairs. Choose a language and lesson from the toolbar. Each round fits
+in the viewport. Completed word quizzes earn local stamps.
 
 ### Hindi
 

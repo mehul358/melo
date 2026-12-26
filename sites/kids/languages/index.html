@@ -14,33 +14,41 @@
   </head>
   <body>
     <header>
-      <div class="bar">
-        <a href="https://kids.melo.ink/">← Melo Kids</a
-        ><strong><span aria-hidden="true">✉</span> Word Post</strong
-        ><span id="stampCount">0 stamps</span>
-      </div>
+      <div class="brand"><b aria-hidden="true">✉</b> Word Post</div>
+      <a href="https://kids.melo.ink/">← Melo Kids</a
+      ><span id="stampCount">0 stamps</span>
     </header>
     <main>
-      <section class="intro">
-        <div>
-          <h1>Word Post<span>.</span></h1>
-          <p>Learn a language, one postcard at a time.</p>
+      <aside id="rail">
+        <h2>Activities</h2>
+        <nav id="activities" aria-label="Activities"></nav>
+      </aside>
+      <dialog id="drawer" aria-labelledby="drawerHeading">
+        <div class="drawer-head">
+          <h2 id="drawerHeading">Activities</h2>
+          <button id="close" aria-label="Close activities">✕</button>
         </div>
-        <div class="postmark" aria-hidden="true">
-          <b>MELO POST</b><i>✈</i><small>AIR MAIL</small>
+        <nav id="mobileActivities" aria-label="Choose an activity"></nav>
+      </dialog>
+      <section class="desk" aria-labelledby="title">
+        <div class="toolbar">
+          <button
+            id="open"
+            aria-label="Choose activity"
+            aria-haspopup="dialog"
+            aria-controls="drawer"
+          >
+            ☰ <span>Activities</span>
+          </button>
+          <label>Language<select id="languages"></select></label
+          ><label>Lesson<select id="lessons"></select></label>
         </div>
-      </section>
-      <section class="pick" aria-labelledby="choose">
-        <h2 id="choose">Choose a language</h2>
-        <div id="languages"></div>
-      </section>
-      <div class="workspace">
-        <aside>
-          <h2>Your lessons</h2>
-          <div id="lessons"></div>
-        </aside>
-        <section class="desk" aria-label="Learning postcard">
-          <div class="card">
+        <div class="heading">
+          <h1 id="title" tabindex="-1">Postcards</h1>
+          <span id="counter"></span>
+        </div>
+        <div class="play" id="play">
+          <div class="card" id="card">
             <div class="scene" aria-hidden="true">
               <div class="sun"><i></i></div>
               <div class="cloud"></div>
@@ -49,25 +57,33 @@
               <span class="picture" id="picture">👋</span
               ><span class="airmail">AIR MAIL ✦</span>
             </div>
+
             <div class="message">
-              <small id="counter"></small>
               <h2 id="word" tabindex="-1"></h2>
               <p id="reading"></p>
               <p id="meaning"></p>
-              <button id="listen">▶ Hear it</button>
-              <p id="voiceStatus" role="status"></p>
+              <div class="voice">
+                <button id="listen">▶ Hear it</button
+                ><button id="hint" hidden>Show word</button>
+              </div>
+              <small id="voiceStatus" role="status"></small>
             </div>
           </div>
-          <div id="answers" aria-label="Answer choices"></div>
-          <p id="feedback" role="status"></p>
-          <nav aria-label="Postcard navigation">
+          <div id="answers" aria-label="Choices"></div>
+          <div id="memory" hidden>
+            <p>Flip two stamps to pair a word with its English meaning.</p>
+            <div id="tiles"></div>
+          </div>
+        </div>
+        <footer>
+          <span id="feedback" role="status"></span>
+          <div class="actions">
             <button id="prev">← Back</button
-            ><span id="dots" aria-hidden="true"></span
             ><button class="primary" id="next">Next card →</button>
-          </nav>
-        </section>
-      </div>
-      <noscript>Turn on JavaScript to open your postcards.</noscript>
+          </div>
+        </footer>
+      </section>
     </main>
+    <noscript>Turn on JavaScript to open your postcards.</noscript>
   </body>
 </html>

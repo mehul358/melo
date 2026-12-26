@@ -16,12 +16,6 @@ try {
 } catch {
   /* Storage can be unavailable in private browsing. */
 }
-let language = languages[0];
-let lessonIndex = 0;
-let cardIndex = 0;
-let mode = "learn";
-let order = [];
-let answered = false;
 let activeSpeech;
 let speechTimer;
 
@@ -41,150 +35,255 @@ function stopSpeech() {
   byId("voiceStatus").textContent = "";
 }
 
-function selectLesson(index) {
+const activities = [
+  ["cards", "✉", "Postcards"],
+  ["quiz", "?", "Word quiz"],
+  ["pictures", "☀", "Picture hunt"],
+  ["listening", "♫", "Listening game"],
+  ["memory", "✿", "Memory pairs"],
+];
+let language = languages[0];
+let lesson = lessons[0];
+let activity = "cards";
+let position, order, answered, complete, deck, flipped, matched;
+const indices = [0, 1, 2, 3];
+const lessonIndex = () => lessons.indexOf(lesson);
+const translation = (i) => language.cards[lessonIndex() * 4 + i];
+const currentWord = () => translation(order[position]);
+
+for (const item of languages)
+  byId("languages").add(
+    new Option(item.name + " · " + item.native, item.locale),
+  );
+for (const [i, item] of lessons.entries())
+  byId("lessons").add(new Option(item.name, i));
+
+function reset(id = activity) {
   stopSpeech();
-  lessonIndex = index;
-  cardIndex = 0;
-  mode = "learn";
+  activity = id;
+  position = 0;
+  order = activity === "cards" ? indices : shuffle(indices);
+  answered = complete = false;
+  deck = shuffle([...indices, ...indices.map((i) => i + 4)]);
+  flipped = [];
+  matched = new Set();
   render();
 }
-
-languages.forEach((item) => {
-  const button = document.createElement("button");
-  const native = document.createElement("small");
-  native.lang = item.locale;
-  native.textContent = item.native;
-  button.append(item.name, native);
-  button.onclick = () => {
-    language = item;
-    selectLesson(0);
-  };
-  byId("languages").append(button);
-});
-lessons.forEach((lesson, index) => {
-  const button = document.createElement("button");
-  button.onclick = () => selectLesson(index);
-  byId("lessons").append(button);
-});
+function closeDrawer() {
+  byId("drawer").close();
+}
+byId("open").onclick = () => byId("drawer").showModal();
+byId("close").onclick = closeDrawer;
+byId("drawer").onclick = (e) => {
+  if (
+    e.target === byId("drawer") &&
+    e.clientX > e.target.getBoundingClientRect().right
+  )
+    closeDrawer();
+};
+for (const nav of [byId("activities"), byId("mobileActivities")]) {
+  activities.forEach(([id, icon, name]) => {
+    const button = document.createElement("button");
+    const mark = document.createElement("span");
+    mark.textContent = icon;
+    mark.setAttribute("aria-hidden", "true");
+    button.append(mark, name);
+    button.dataset.activity = id;
+    button.onclick = () => {
+      if (byId("drawer").open) closeDrawer();
+      reset(id);
+      byId("title").focus();
+    };
+    nav.append(button);
+  });
+}
+byId("languages").onchange = (e) => {
+  language = languages.find((item) => item.locale === e.target.value);
+  reset();
+};
+byId("lessons").onchange = (e) => {
+  lesson = lessons[Number(e.target.value)];
+  reset();
+};
 
 function render() {
-  const lesson = lessons[lessonIndex];
-  const quiz = mode === "quiz";
-  const done = mode === "done";
-  const idx = quiz ? order[cardIndex] : cardIndex;
-  const [word, reading] = language.cards[lessonIndex * 4 + idx];
-  [...byId("languages").children].forEach((button, i) =>
-    button.setAttribute("aria-pressed", languages[i] === language),
+  const cards = activity === "cards";
+  const memory = activity === "memory";
+  const listening = activity === "listening";
+  const pictures = activity === "pictures";
+  const idx = order[position];
+  const [word, reading] = currentWord();
+  byId("title").textContent = activities.find(([id]) => id === activity)[2];
+  document
+    .querySelectorAll("[data-activity]")
+    .forEach((btn) =>
+      btn.setAttribute("aria-pressed", btn.dataset.activity === activity),
+    );
+  [...byId("lessons").options].forEach(
+    (opt, i) =>
+      (opt.textContent =
+        lessons[i].name + (stamps.has(language.locale + "/" + i) ? " ✓" : "")),
   );
-  [...byId("lessons").children].forEach((button, i) => {
-    button.textContent =
-      lessons[i].icon +
-      " " +
-      lessons[i].name +
-      (stamps.has(language.locale + "/" + i) ? " ✓" : "");
-    button.setAttribute("aria-pressed", i === lessonIndex);
-  });
   byId("stampCount").textContent =
     stamps.size + (stamps.size === 1 ? " stamp" : " stamps");
-  byId("picture").textContent = done
+  byId("counter").textContent = memory
+    ? matched.size + " / 4 pairs"
+    : position + 1 + " / 4";
+  byId("play").classList.toggle("has-choices", !memory && !complete && !cards);
+  byId("card").hidden = memory && !complete;
+  byId("memory").hidden = !memory || complete;
+  byId("picture").textContent = complete
     ? "💌"
-    : quiz
-      ? "📬"
-      : lesson.pictures[idx];
-  byId("counter").textContent =
-    language.name +
-    " · " +
-    (done
-      ? lesson.name
-      : (quiz ? "Quiz " : "Card ") + (cardIndex + 1) + " of 4");
-  byId("word").textContent = done ? "Stamp earned!" : word;
-  byId("word").lang = done ? "en" : language.locale;
-  byId("reading").textContent = done ? "" : reading || "";
-  byId("meaning").textContent = done
-    ? "You matched all four postcards."
-    : quiz
-      ? "What does this mean?"
-      : lesson.words[idx];
-  byId("listen").hidden = done;
-  byId("prev").disabled = mode === "learn" && !cardIndex;
-  byId("prev").textContent = quiz
-    ? "← Review cards"
-    : done
-      ? "Review lesson"
-      : "← Back";
-  byId("dots").textContent = done
-    ? "✦"
-    : lesson.words.map((_, i) => (i === cardIndex ? "●" : "○")).join("");
-  byId("next").disabled = quiz && !answered;
-  byId("next").textContent = done
-    ? lessonIndex === lessons.length - 1
-      ? "Choose language ↑"
-      : "Next lesson →"
-    : cardIndex < 3
-      ? quiz
-        ? "Next question →"
-        : "Next card →"
-      : quiz
-        ? "Collect stamp →"
-        : "Try the quiz →";
+    : listening
+      ? "🎧"
+      : activity === "quiz"
+        ? "📬"
+        : lesson.pictures[idx];
+  byId("word").textContent = complete
+    ? activity === "quiz"
+      ? "Stamp earned!"
+      : "Well played!"
+    : listening
+      ? "Listen closely"
+      : pictures
+        ? lesson.words[idx]
+        : word;
+  byId("word").lang =
+    cards || activity === "quiz" ? (complete ? "en" : language.locale) : "en";
+  byId("reading").textContent =
+    !complete && (cards || activity === "quiz") ? reading || "" : "";
+  byId("meaning").textContent = complete
+    ? "You matched all four!"
+    : cards
+      ? lesson.words[idx]
+      : pictures
+        ? "Find the word in " + language.name + "."
+        : listening
+          ? "Hear the word. Pick its meaning."
+          : "What does this mean?";
+  byId("listen").hidden = complete || pictures;
+  byId("hint").hidden = !listening || complete;
   byId("feedback").textContent = "";
+  byId("prev").hidden = !cards;
+  byId("prev").disabled = !position;
+  byId("next").hidden = memory && !complete && flipped.length < 2;
+  byId("next").disabled = !cards && !memory && !answered && !complete;
+  byId("next").textContent = complete
+    ? "Play again ↻"
+    : memory
+      ? "Flip back ↻"
+      : position < 3
+        ? cards
+          ? "Next card →"
+          : "Next →"
+        : cards
+          ? "Try the quiz →"
+          : activity === "quiz"
+            ? "Collect stamp →"
+            : "Finish →";
   byId("answers").replaceChildren();
-  if (quiz)
-    shuffle(lesson.words).forEach((choice) => {
-      const button = document.createElement("button");
-      button.textContent = choice;
-      button.onclick = () => {
+  if (!cards && !complete && !memory) {
+    for (const i of shuffle(indices)) {
+      const option = document.createElement("button");
+      option.textContent = pictures ? translation(i)[0] : lesson.words[i];
+      option.lang = pictures ? language.locale : "en";
+      option.onclick = () => {
         if (answered) return;
-        answered = choice === lesson.words[idx];
+        answered = i === idx;
         byId("feedback").textContent = answered
-          ? "That’s right! " + word + " means “" + choice + "”."
-          : "Try another meaning. You can hear the word again.";
-        button.disabled = true;
-        byId("next").disabled = !answered;
+          ? "✓ That’s right!"
+          : "Try another match.";
+        option.disabled = true;
         if (answered) {
-          for (const option of byId("answers").children) option.disabled = true;
+          option.className = "correct";
+          for (const btn of byId("answers").children) btn.disabled = true;
+          byId("next").disabled = false;
           byId("next").focus();
         }
       };
-      byId("answers").append(button);
-    });
-}
-
-byId("next").onclick = () => {
-  stopSpeech();
-  answered = false;
-  if (mode === "done") {
-    if (lessonIndex === lessons.length - 1) {
-      byId("languages").querySelector('[aria-pressed="true"]').focus();
-      return;
-    }
-    selectLesson(lessonIndex + 1);
-  } else if (cardIndex < 3) cardIndex++;
-  else if (mode === "learn") {
-    mode = "quiz";
-    order = shuffle([0, 1, 2, 3]);
-    cardIndex = 0;
-  } else {
-    mode = "done";
-    stamps.add(language.locale + "/" + lessonIndex);
-    try {
-      localStorage.setItem(stampsKey, JSON.stringify([...stamps]));
-    } catch {
-      /* Keep this session's stamps. */
+      byId("answers").append(option);
     }
   }
-  render();
-  byId("word").focus();
+  if (memory && !complete) renderTiles();
+}
+function renderTiles() {
+  byId("tiles").replaceChildren();
+  for (const [slot, value] of deck.entries()) {
+    const i = value % 4;
+    const visible = matched.has(i) || flipped.includes(slot);
+    const button = document.createElement("button");
+    button.textContent = visible
+      ? value < 4
+        ? translation(i)[0]
+        : lesson.words[i]
+      : "✉";
+    button.lang = visible && value < 4 ? language.locale : "en";
+    button.setAttribute(
+      "aria-label",
+      visible ? button.textContent : "Flip stamp " + (slot + 1),
+    );
+    button.className = visible ? "revealed" : "sealed";
+    button.disabled = visible || flipped.length === 2;
+    button.onclick = () => {
+      flipped.push(slot);
+      let message = "Find its partner.";
+      if (flipped.length === 2) {
+        if (deck[flipped[0]] % 4 === i) {
+          matched.add(i);
+          flipped = [];
+          complete = matched.size === 4;
+          message = "✓ A pair!";
+        } else message = "Look again, then flip them back.";
+      }
+      render();
+      byId("feedback").textContent = message;
+      (byId("tiles").querySelector("button:not(:disabled)") && !complete
+        ? byId("tiles").querySelector("button:not(:disabled)")
+        : byId("next")
+      ).focus();
+    };
+    byId("tiles").append(button);
+  }
+}
+byId("hint").onclick = () => {
+  byId("word").textContent = currentWord()[0];
+  byId("word").lang = language.locale;
+  byId("reading").textContent = currentWord()[1] || "";
+  byId("hint").hidden = true;
 };
-
 byId("prev").onclick = () => {
   stopSpeech();
-  if (mode === "learn") cardIndex--;
-  else selectLesson(lessonIndex);
+  position--;
   render();
   byId("word").focus();
 };
-
+byId("next").onclick = () => {
+  stopSpeech();
+  if (complete) reset();
+  else if (activity === "memory") {
+    flipped = [];
+    render();
+  } else if (position < 3) {
+    position++;
+    answered = false;
+    render();
+  } else if (activity === "cards") reset("quiz");
+  else {
+    complete = true;
+    if (activity === "quiz") {
+      stamps.add(language.locale + "/" + lessonIndex());
+      try {
+        localStorage.setItem(stampsKey, JSON.stringify([...stamps]));
+      } catch {
+        /* Session-only storage. */
+      }
+    }
+    render();
+  }
+  if (activity === "memory" && !complete)
+    byId("tiles").querySelector("button:not(:disabled)").focus();
+  else byId("word").focus();
+};
 byId("listen").onclick = () => {
   stopSpeech();
   const status = byId("voiceStatus");
@@ -197,7 +296,7 @@ byId("listen").onclick = () => {
     status.textContent = fallback;
     return;
   }
-  const utterance = new SpeechSynthesisUtterance(byId("word").textContent);
+  const utterance = new SpeechSynthesisUtterance(currentWord()[0]);
   utterance.lang = language.locale;
   const voices = synth.getVoices();
   const voice = voices.find(
@@ -212,7 +311,7 @@ byId("listen").onclick = () => {
   utterance.onstart = () => {
     if (activeSpeech !== utterance) return;
     clearTimeout(speechTimer);
-    status.textContent = "Listen, then try saying it!";
+    status.textContent = "Playing…";
   };
   utterance.onend = utterance.onerror = (event) => {
     if (activeSpeech !== utterance) return;
@@ -228,5 +327,9 @@ byId("listen").onclick = () => {
   }, 5000);
   synth.speak(utterance);
 };
+const compactLayout = matchMedia("(max-width:700px), (max-height:480px)");
+compactLayout.addEventListener("change", () => {
+  if (!compactLayout.matches && byId("drawer").open) closeDrawer();
+});
 window.addEventListener("pagehide", stopSpeech);
-render();
+reset();
