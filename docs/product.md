@@ -26,11 +26,15 @@ and keeps progress in memory if storage is unavailable.
 
 ### Word Post
 
-At `kids.melo.ink/languages/`, children learn greetings, animals, and fruit
-in Hindi, Spanish, Brazilian Portuguese, Mandarin Chinese, Japanese, and Korean.
-The activity sidebar opens postcards, word quizzes, picture hunts, listening games,
-and memory pairs. Choose a language and lesson from the toolbar. Each round fits
-in the viewport. Completed word quizzes earn local stamps.
+At `kids.melo.ink/languages/`, children learn greetings, animals, and fruit in
+seven languages. Hindi, Spanish, Brazilian Portuguese, Mandarin Chinese,
+Japanese, Korean, and French each have 12 cards across three lessons.
+
+Choose a language and lesson from the toolbar. The sidebar opens postcards,
+word quizzes, picture hunts, listening games, and memory pairs. Select
+**French · Français** and tap **Hear it** to hear a French word using the
+device’s speech service. The first time a child completes a word quiz for a
+language and lesson, the browser saves a stamp. Children can collect 21 in all.
 
 ### Hindi
 

@@ -10,6 +10,7 @@ deployment. There is no compile step or application server.
 melo.ink                 ← sites/home
 kids.melo.ink            ← sites/kids
   /code-quest/           ← sites/kids/code-quest
+  /languages/            ← sites/kids/languages
   /hindi/                ← sites/kids/hindi
   /portugal/             ← sites/kids/portugal
 travel.melo.ink          ← sites/travel
@@ -25,7 +26,7 @@ to a clean `dist/kids`. Add new public assets to that list and adjust the
 inventory test when a feature changes. Keep tests, configuration and source
 documentation outside the published files.
 
-The 68 files include the launcher, three experiences and a wildcard
+The 72 files include the launcher, four experiences and a wildcard
 `_headers` file matching the security headers in `sites/kids/netlify.toml`.
 With Package unset the nested TOML does not configure this root build.
 The configured functions path `netlify/kids-functions` is unused. Verify that
@@ -38,6 +39,18 @@ the preview publishes the complete static site with zero functions.
 The browser loads the maze engine, block editor and level data as local ES
 modules. Progress uses `melo:kids:code-quest` in local storage. Optional
 read-aloud uses browser speech services.
+
+### Word Post
+
+`sites/kids/languages/words.js` supplies the language picker and all five
+activities. Each language lists its cards in lesson order. The first value
+of each card is the text spoken by the Web Speech API. For French, the app
+requests `fr-FR` and lets the browser choose a voice if no exact match is
+listed. Playback depends on the device’s available voices.
+
+Quiz stamps in `melo-word-post-stamps-v1` use the locale and zero-based
+lesson index (for example, `fr-FR/0`). Preserve existing locales and lesson
+order when adding languages so saved stamps keep their meaning.
 
 ### Hindi learning app
 

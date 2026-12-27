@@ -42,7 +42,7 @@ publish directory, except Kids. For Kids, validate and serve the release locally
 
 ```bash
 node scripts/build-kids.mjs
-node --test scripts/build-kids.test.mjs sites/kids/code-quest/tests/*.test.mjs
+node --test scripts/build-kids.test.mjs sites/kids/code-quest/tests/*.test.mjs sites/kids/languages/tests/*.test.mjs
 python3 -m http.server 8888 --bind 127.0.0.1 --directory dist/kids
 ```
 

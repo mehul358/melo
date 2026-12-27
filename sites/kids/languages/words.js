@@ -138,4 +138,23 @@ export const languages = [
       ["포도", "podo"],
     ],
   },
+  {
+    name: "French",
+    native: "Français",
+    locale: "fr-FR",
+    cards: [
+      ["Bonjour"],
+      ["Merci"],
+      ["Au revoir"],
+      ["À demain"],
+      ["Chat"],
+      ["Chien"],
+      ["Éléphant"],
+      ["Lapin"],
+      ["Pomme"],
+      ["Banane"],
+      ["Orange"],
+      ["Raisins"],
+    ],
+  },
 ];
